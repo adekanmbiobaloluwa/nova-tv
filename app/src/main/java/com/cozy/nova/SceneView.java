@@ -15,21 +15,43 @@ class SceneView extends View {
 
   SceneView(Context c) { super(c); }
 
-  private Bitmap photo;
+  private Bitmap photo, previous;
+  private float fade = 1f;
+  private android.animation.ValueAnimator fading;
 
-  void show(int i) { scene = i; photo = null; invalidate(); }
+  void show(int i) { scene = i; photo = null; previous = null; invalidate(); }
 
-  void show(Bitmap b) { photo = b; invalidate(); }
+  /** Fades to the new artwork, then lets it drift closer very slowly. */
+  void show(Bitmap b) {
+    if (photo != null && photo.sameAs(b)) return;
+    previous = photo;
+    photo = b;
+    if (fading != null) fading.cancel();
+    fading = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(700);
+    fading.addUpdateListener(a -> { fade = (float) a.getAnimatedValue(); invalidate(); });
+    fading.start();
+    animate().cancel();
+    setScaleX(1f);
+    setScaleY(1f);
+    animate().scaleX(1.05f).scaleY(1.05f).setDuration(7000).start();
+  }
+
+  private void cover(Canvas c, Bitmap b, float w, float h, int alpha) {
+    float s = Math.max(w / b.getWidth(), h / b.getHeight());
+    float bw = b.getWidth() * s, bh = b.getHeight() * s;
+    paint.setShader(null);
+    paint.setColor(Color.BLACK);
+    paint.setAlpha(alpha);
+    paint.setFilterBitmap(true);
+    c.drawBitmap(b, null, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), paint);
+  }
 
   @Override protected void onDraw(Canvas c) {
     float w = getWidth(), h = getHeight();
     if (photo != null) {
-      float s = Math.max(w / photo.getWidth(), h / photo.getHeight());
-      float pw = photo.getWidth() * s, ph = photo.getHeight() * s;
-      paint.setShader(null);
-      paint.setColor(Color.BLACK);
-      paint.setFilterBitmap(true);
-      c.drawBitmap(photo, null, new RectF((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2), paint);
+      c.drawColor(Color.BLACK);
+      if (previous != null && fade < 1f) cover(c, previous, w, h, 255);
+      cover(c, photo, w, h, previous == null ? 255 : Math.round(255 * fade));
       shade(c, w, h);
       return;
     }

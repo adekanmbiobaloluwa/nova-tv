@@ -28,6 +28,9 @@ public class MainActivity extends Activity {
   private View dim;
   private TextView greeting, title, subtitle;
   private LinearLayout shelf;
+  private HorizontalScrollView scroller;
+  private LinearLayout hero;
+  private int lastTile;
   private int scene;
   private int chosenMood = -1; // -1 follows the clock
   private final List<Pick> picks = new ArrayList<>();
@@ -82,7 +85,7 @@ public class MainActivity extends Activity {
     top.addView(clock);
     page.addView(top);
 
-    LinearLayout hero = new LinearLayout(this);
+    hero = new LinearLayout(this);
     hero.setOrientation(LinearLayout.VERTICAL);
     hero.setGravity(Gravity.CENTER_VERTICAL);
     greeting = text("", 18, false);
@@ -96,7 +99,7 @@ public class MainActivity extends Activity {
     title.setTextSize(40);
     subtitle.setMaxLines(3);
     subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    subtitle.setMaxWidth(dp(520));
+    subtitle.setLayoutParams(new LinearLayout.LayoutParams(dp(480), -2));
     actions = new LinearLayout(this);
     actions.setPadding(0, dp(12), 0, 0);
     actions.addView(button("Open Netflix", v -> openNetflix()));
@@ -106,18 +109,23 @@ public class MainActivity extends Activity {
     hero.addView(actions);
     page.addView(hero, new LinearLayout.LayoutParams(-1, 0, 1));
 
-    HorizontalScrollView scroller = new HorizontalScrollView(this);
+    // The glass panel clips the row, so tiles can never spill past its rounded edge.
+    FrameLayout panel = new FrameLayout(this);
+    panel.setBackground(glass(28, 1));
+    panel.setClipToOutline(true);
+    panel.setPadding(dp(14), 0, dp(14), 0);
+    scroller = new HorizontalScrollView(this);
     scroller.setHorizontalScrollBarEnabled(false);
-    scroller.setBackground(glass(28, 1));
-    scroller.setClipToPadding(false);
-    scroller.setPadding(dp(12), 0, dp(12), 0);
+    scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
     shelf = new LinearLayout(this);
-    shelf.setPadding(dp(8), dp(16), dp(8), dp(8));
+    shelf.setPadding(dp(6), dp(18), dp(6), dp(8));
     shelf.setClipChildren(false);
+    shelf.setClipToPadding(false);
     scroller.addView(shelf);
+    panel.addView(scroller, new FrameLayout.LayoutParams(-2, -2));
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
     sp.gravity = Gravity.CENTER_HORIZONTAL;
-    page.addView(scroller, sp);
+    page.addView(panel, sp);
 
     TextView credit = text("This product uses the TMDB API but is not endorsed or certified by TMDB. "
         + "Streaming data by JustWatch.", 9, false);
@@ -185,9 +193,19 @@ public class MainActivity extends Activity {
       handler.post(() -> {
         if (mine != request || isDestroyed()) return;
         if (art == null) return; // offline: keep what is on screen
+        boolean changed = shown != p;
         shown = p;
         sceneView.show(art);
         applyMood();
+        if (changed) {
+          for (int i = 0; i < 3; i++) { // greeting, title, description
+            View line = hero.getChildAt(i);
+            line.animate().cancel();
+            line.setAlpha(0f);
+            line.setTranslationX(-dp(20));
+            line.animate().alpha(1f).translationX(0f).setStartDelay(i * 70L).setDuration(400).start();
+          }
+        }
       });
     }).start();
   }
@@ -350,6 +368,14 @@ public class MainActivity extends Activity {
     for (ResolveInfo app : apps) {
       if (!app.activityInfo.packageName.equals(getPackageName())) shelf.addView(tile(pm, app));
     }
+    // Tiles rise into place one after another.
+    for (int i = 0; i < shelf.getChildCount(); i++) {
+      View t = shelf.getChildAt(i);
+      t.setAlpha(0f);
+      t.setTranslationY(dp(14));
+      t.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(i, 8) * 45L).setDuration(350)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
     if (shelf.getChildCount() > 0) {
       shelf.getChildAt(Math.min(keep, shelf.getChildCount() - 1)).requestFocus();
     }
@@ -361,6 +387,7 @@ public class MainActivity extends Activity {
     column.setOrientation(LinearLayout.VERTICAL);
     column.setGravity(Gravity.CENTER_HORIZONTAL);
     column.setPadding(dp(8), 0, dp(8), 0);
+    column.setClipChildren(false);
 
     ImageView art = new ImageView(this);
     Drawable banner = app.activityInfo.loadBanner(pm);
@@ -376,17 +403,37 @@ public class MainActivity extends Activity {
     label.setSingleLine(true);
     label.setGravity(Gravity.CENTER);
     label.setPadding(0, dp(8), 0, 0);
-    label.setVisibility(View.INVISIBLE);
+    label.setAlpha(0f);
 
     art.setOnFocusChangeListener((v, on) -> {
-      v.animate().scaleX(on ? 1.12f : 1f).scaleY(on ? 1.12f : 1f).setDuration(150).start();
-      v.setElevation(on ? dp(12) : 0);
+      v.animate().cancel();
+      if (on) {
+        int index = shelf.indexOfChild(column);
+        float from = index > lastTile ? -18f : index < lastTile ? 18f : 0f; // tilt from the side you came from
+        lastTile = index;
+        v.setCameraDistance(dp(1200));
+        v.setRotationY(from);
+        scroller.post(() -> scroller.smoothScrollTo(
+            column.getLeft() + shelf.getPaddingLeft() - (scroller.getWidth() - column.getWidth()) / 2, 0));
+      }
+      v.animate().scaleX(on ? 1.14f : 1f).scaleY(on ? 1.14f : 1f).translationY(on ? -dp(4) : 0)
+          .rotationY(0f).setDuration(on ? 320 : 200)
+          .setInterpolator(on ? new android.view.animation.OvershootInterpolator(2f)
+              : new android.view.animation.DecelerateInterpolator())
+          .start();
+      v.setElevation(on ? dp(14) : 0);
       v.setForeground(on ? outline(12) : null);
-      label.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+      label.animate().alpha(on ? 1f : 0f).setDuration(200).start();
     });
     art.setOnClickListener(v -> {
       Intent open = pm.getLeanbackLaunchIntentForPackage(app.activityInfo.packageName);
-      if (open != null) startActivity(open);
+      if (open == null) return;
+      // Press in, spring out, then the app grows from its tile.
+      v.animate().scaleX(1f).scaleY(1f).setDuration(90).withEndAction(() -> {
+        v.animate().scaleX(1.14f).scaleY(1.14f).setDuration(120).start();
+        startActivity(open, android.app.ActivityOptions
+            .makeScaleUpAnimation(v, 0, 0, v.getWidth(), v.getHeight()).toBundle());
+      }).start();
     });
     column.addView(art, new LinearLayout.LayoutParams(dp(128), dp(72)));
     column.addView(label, new LinearLayout.LayoutParams(dp(128), -2));
