@@ -14,7 +14,10 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import java.io.*;
+import java.net.URL;
 import java.util.*;
+import org.json.*;
 
 public class MainActivity extends Activity {
   private static final String[] MOODS = {"morning", "day", "evening", "night"};
@@ -27,12 +30,18 @@ public class MainActivity extends Activity {
   private LinearLayout shelf;
   private int scene;
   private int chosenMood = -1; // -1 follows the clock
+  private final List<Pick> picks = new ArrayList<>();
+  private LinearLayout actions;
+  private TextView likeButton;
+  private String status = "Sample scene";
+  private Pick shown;
+  private int request;
+  private boolean loading;
 
   private final Runnable rotate = new Runnable() {
     @Override public void run() {
-      scene = (scene + 1) % TITLES.length;
-      sceneView.show(scene);
-      applyMood();
+      // Stay on the same title while its buttons are selected.
+      if (!actions.hasFocus()) next();
       handler.postDelayed(this, 7000);
     }
   };
@@ -82,6 +91,19 @@ public class MainActivity extends Activity {
     hero.addView(greeting);
     hero.addView(title);
     hero.addView(subtitle);
+    title.setSingleLine(true);
+    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    title.setTextSize(40);
+    subtitle.setMaxLines(3);
+    subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    subtitle.setMaxWidth(dp(520));
+    actions = new LinearLayout(this);
+    actions.setPadding(0, dp(12), 0, 0);
+    actions.addView(button("Open Netflix", v -> openNetflix()));
+    likeButton = button("Like", v -> like());
+    actions.addView(likeButton);
+    actions.addView(button("Not for me", v -> dislike()));
+    hero.addView(actions);
     page.addView(hero, new LinearLayout.LayoutParams(-1, 0, 1));
 
     HorizontalScrollView scroller = new HorizontalScrollView(this);
@@ -97,13 +119,22 @@ public class MainActivity extends Activity {
     sp.gravity = Gravity.CENTER_HORIZONTAL;
     page.addView(scroller, sp);
 
+    TextView credit = text("This product uses the TMDB API but is not endorsed or certified by TMDB. "
+        + "Streaming data by JustWatch.", 9, false);
+    credit.setAlpha(.6f);
+    credit.setGravity(Gravity.CENTER);
+    credit.setPadding(0, dp(8), 0, 0);
+    page.addView(credit);
+
     setContentView(root);
+    readCache();
+    if (System.currentTimeMillis() - prefs().getLong("fetched", 0) > 12 * 3600 * 1000L || picks.isEmpty()) refresh();
   }
 
   @Override protected void onResume() {
     super.onResume();
     loadApps(); // picks up newly installed apps
-    applyMood();
+    showCurrent();
     handler.postDelayed(rotate, 7000);
   }
 
@@ -126,8 +157,183 @@ public class MainActivity extends Activity {
     dim.setVisibility(night ? View.VISIBLE : View.GONE);
     String[] hello = {"Good morning, Cozy", "Hi, Cozy", "Movie time, Cozy?", "Good night, Cozy"};
     greeting.setText(hello[mood]);
-    title.setText(night ? "Rest well" : TITLES[scene]);
-    subtitle.setText(night ? "Nova is here if you need me." : "Sample scene. Real movie picks come next.");
+    title.setText(night ? "Rest well" : shown != null ? shown.title : TITLES[scene % TITLES.length]);
+    subtitle.setText(night ? "Nova is here if you need me."
+        : shown != null ? shown.why + "\n" + shown.overview : status);
+    actions.setVisibility(night || shown == null ? View.GONE : View.VISIBLE);
+    likeButton.setText(shown != null && liked().containsKey(shown.key()) ? "Liked" : "Like");
+  }
+
+  private void next() {
+    scene++;
+    showCurrent();
+  }
+
+  /** Shows the current pick once its artwork has arrived, or a sample scene if there are none. */
+  private void showCurrent() {
+    final int mine = ++request;
+    if (picks.isEmpty()) {
+      shown = null;
+      sceneView.show(scene % TITLES.length);
+      applyMood();
+      return;
+    }
+    final Pick p = picks.get(scene % picks.size());
+    applyMood();
+    new Thread(() -> {
+      final android.graphics.Bitmap art = artwork(p);
+      handler.post(() -> {
+        if (mine != request || isDestroyed()) return;
+        if (art == null) return; // offline: keep what is on screen
+        shown = p;
+        sceneView.show(art);
+        applyMood();
+      });
+    }).start();
+  }
+
+  private android.graphics.Bitmap artwork(Pick p) {
+    File file = new File(getCacheDir(), p.backdrop.replace("/", ""));
+    try {
+      if (!file.exists()) {
+        File part = File.createTempFile("art", ".part", getCacheDir());
+        java.net.URLConnection c = new URL("https://image.tmdb.org/t/p/w1280" + p.backdrop).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(10000);
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+          byte[] buf = new byte[8192];
+          for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        }
+        if (!part.renameTo(file)) return null;
+      }
+      android.graphics.BitmapFactory.Options light = new android.graphics.BitmapFactory.Options();
+      light.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565; // half the memory
+      return android.graphics.BitmapFactory.decodeFile(file.getPath(), light);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  private android.content.SharedPreferences prefs() {
+    return getSharedPreferences("nova", MODE_PRIVATE);
+  }
+
+  private Map<String, String> liked() {
+    Map<String, String> map = new LinkedHashMap<>();
+    try {
+      JSONObject o = new JSONObject(prefs().getString("liked", "{}"));
+      for (Iterator<String> i = o.keys(); i.hasNext(); ) {
+        String k = i.next();
+        map.put(k, o.getString(k));
+      }
+    } catch (JSONException ignored) {
+    }
+    return map;
+  }
+
+  private void like() {
+    if (shown == null) return;
+    Map<String, String> map = liked();
+    map.put(shown.key(), shown.title);
+    prefs().edit().putString("liked", new JSONObject(map).toString()).putLong("fetched", 0).apply();
+    likeButton.setText("Liked");
+  }
+
+  private void dislike() {
+    if (shown == null) return;
+    Set<String> skip = new HashSet<>(prefs().getStringSet("skip", new HashSet<>()));
+    skip.add(shown.key());
+    prefs().edit().putStringSet("skip", skip).apply();
+    String gone = shown.key();
+    picks.removeIf(p -> p.key().equals(gone));
+    saveCache();
+    showCurrent();
+  }
+
+  private void openNetflix() {
+    PackageManager pm = getPackageManager();
+    for (String id : new String[] {"com.netflix.ninja", "com.netflix.mediaclient"}) {
+      Intent open = pm.getLeanbackLaunchIntentForPackage(id);
+      if (open != null) {
+        startActivity(open);
+        return;
+      }
+    }
+    Toast.makeText(this, "Netflix is not on this TV", Toast.LENGTH_SHORT).show();
+  }
+
+  private void refresh() {
+    if (loading) return;
+    if (BuildConfig.TMDB_TOKEN.isEmpty()) {
+      status = "The movie database key is missing.";
+      return;
+    }
+    loading = true;
+    status = "Finding movies for you...";
+    final Map<String, String> likes = liked();
+    final Set<String> skip = new HashSet<>(prefs().getStringSet("skip", new HashSet<>()));
+    new Thread(() -> {
+      List<Pick> found = null;
+      String problem = "No matching Netflix titles found yet.";
+      try {
+        found = Tmdb.recommend(likes, skip);
+      } catch (Exception e) {
+        problem = "Could not get movies: " + e.getMessage();
+      }
+      final List<Pick> result = found;
+      final String message = problem;
+      handler.post(() -> {
+        loading = false;
+        status = message;
+        if (result != null && !result.isEmpty()) {
+          picks.clear();
+          picks.addAll(result);
+          saveCache();
+          prefs().edit().putLong("fetched", System.currentTimeMillis()).apply();
+        }
+        if (!isDestroyed()) showCurrent();
+      });
+    }).start();
+  }
+
+  private void saveCache() {
+    JSONArray all = new JSONArray();
+    try {
+      for (Pick p : picks) all.put(p.toJson());
+    } catch (JSONException ignored) {
+    }
+    prefs().edit().putString("picks", all.toString()).apply();
+  }
+
+  private void readCache() {
+    try {
+      JSONArray all = new JSONArray(prefs().getString("picks", "[]"));
+      for (int i = 0; i < all.length(); i++) picks.add(Pick.fromJson(all.getJSONObject(i)));
+    } catch (JSONException ignored) {
+    }
+  }
+
+  private TextView button(String label, View.OnClickListener action) {
+    TextView b = text(label, 14, true);
+    b.setPadding(dp(20), dp(10), dp(20), dp(10));
+    b.setBackground(glass(24, 1));
+    b.setFocusable(true);
+    b.setOnClickListener(action);
+    b.setOnFocusChangeListener((v, on) -> {
+      b.setTextColor(on ? 0xFF111111 : Color.WHITE);
+      if (on) {
+        GradientDrawable white = new GradientDrawable();
+        white.setColor(Color.WHITE);
+        white.setCornerRadius(dp(24));
+        b.setBackground(white);
+      } else {
+        b.setBackground(glass(24, 1));
+      }
+    });
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+    p.rightMargin = dp(12);
+    b.setLayoutParams(p);
+    return b;
   }
 
   private void loadApps() {

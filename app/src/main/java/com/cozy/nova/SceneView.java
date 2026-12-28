@@ -15,10 +15,24 @@ class SceneView extends View {
 
   SceneView(Context c) { super(c); }
 
-  void show(int i) { scene = i; invalidate(); }
+  private Bitmap photo;
+
+  void show(int i) { scene = i; photo = null; invalidate(); }
+
+  void show(Bitmap b) { photo = b; invalidate(); }
 
   @Override protected void onDraw(Canvas c) {
     float w = getWidth(), h = getHeight();
+    if (photo != null) {
+      float s = Math.max(w / photo.getWidth(), h / photo.getHeight());
+      float pw = photo.getWidth() * s, ph = photo.getHeight() * s;
+      paint.setShader(null);
+      paint.setColor(Color.BLACK);
+      paint.setFilterBitmap(true);
+      c.drawBitmap(photo, null, new RectF((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2), paint);
+      shade(c, w, h);
+      return;
+    }
     int[] k = COLORS[scene];
     c.drawColor(k[0]);
     paint.setShader(null);
@@ -44,7 +58,16 @@ class SceneView extends View {
     near.lineTo(w, h);
     near.lineTo(0, h);
     c.drawPath(near, paint);
-    paint.setShader(new LinearGradient(0, 0, w * .75f, 0, 0xD004040A, 0x0004040A, Shader.TileMode.CLAMP));
+    shade(c, w, h);
+  }
+
+  /** Darkens the left and bottom so words stay readable over any artwork. */
+  private void shade(Canvas c, float w, float h) {
+    paint.setColor(Color.BLACK);
+    paint.setShader(new LinearGradient(0, 0, w * .75f, 0, 0xE004040A, 0x0004040A, Shader.TileMode.CLAMP));
     c.drawRect(0, 0, w, h, paint);
+    paint.setShader(new LinearGradient(0, h * .55f, 0, h, 0x0004040A, 0xC004040A, Shader.TileMode.CLAMP));
+    c.drawRect(0, h * .55f, w, h, paint);
+    paint.setShader(null);
   }
 }

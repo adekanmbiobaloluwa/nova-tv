@@ -1,0 +1,140 @@
+package com.cozy.nova;
+
+import android.net.Uri;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.*;
+import org.json.*;
+
+/** Finds titles like Cozy's favourites that are listed on Netflix in Nigeria. Call off the main thread. */
+class Tmdb {
+  private static final String API = "https://api.themoviedb.org/3/";
+  private static final String REGION = "NG";
+  private static final int[] NETFLIX = {8, 1796}; // standard and with-ads plans
+
+  // type, search words, name shown on screen
+  private static final String[][] FAVOURITES = {
+      {"tv", "Heroes", "Heroes"},
+      {"tv", "The Flash", "The Flash"},
+      {"movie", "Mission: Cross 2", "Mission: Cross 2"},
+      {"movie", "Mission: Cross", "Mission: Cross"}};
+
+  private static JSONObject get(String path) throws IOException, JSONException {
+    HttpURLConnection c = (HttpURLConnection) new URL(API + path).openConnection();
+    c.setConnectTimeout(10000);
+    c.setReadTimeout(10000);
+    c.setRequestProperty("Authorization", "Bearer " + BuildConfig.TMDB_TOKEN);
+    c.setRequestProperty("Accept", "application/json");
+    try {
+      int code = c.getResponseCode();
+      if (code != 200) throw new IOException("TMDB answered " + code);
+      try (InputStream in = c.getInputStream()) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        return new JSONObject(out.toString("UTF-8"));
+      }
+    } finally {
+      c.disconnect();
+    }
+  }
+
+  private static String name(JSONObject o) {
+    String s = o.optString("title");
+    return s.isEmpty() ? o.optString("name") : s;
+  }
+
+  /** The best-known result with exactly this name, otherwise the first result. */
+  private static JSONObject find(String type, String words) throws IOException, JSONException {
+    JSONArray found = get("search/" + type + "?query=" + Uri.encode(words)).getJSONArray("results");
+    JSONObject best = null;
+    for (int i = 0; i < found.length(); i++) {
+      JSONObject o = found.getJSONObject(i);
+      if (!name(o).equalsIgnoreCase(words)) continue;
+      if (best == null || o.optInt("vote_count") > best.optInt("vote_count")) best = o;
+    }
+    if (best == null && found.length() > 0) best = found.getJSONObject(0);
+    return best;
+  }
+
+  private static boolean onNetflix(String type, int id) throws IOException, JSONException {
+    JSONObject region = get(type + "/" + id + "/watch/providers").getJSONObject("results").optJSONObject(REGION);
+    if (region == null) return false;
+    for (String plan : new String[] {"flatrate", "ads"}) {
+      JSONArray list = region.optJSONArray(plan);
+      if (list == null) continue;
+      for (int i = 0; i < list.length(); i++) {
+        int provider = list.getJSONObject(i).optInt("provider_id");
+        for (int n : NETFLIX) if (provider == n) return true;
+      }
+    }
+    return false;
+  }
+
+  private static Pick pick(String type, JSONObject o, String why) {
+    String backdrop = o.isNull("backdrop_path") ? "" : o.optString("backdrop_path");
+    if (backdrop.isEmpty()) return null;
+    Pick p = new Pick();
+    p.type = type;
+    p.id = o.optInt("id");
+    p.title = name(o);
+    p.overview = o.optString("overview");
+    p.backdrop = backdrop;
+    p.why = why;
+    return p;
+  }
+
+  /** liked: keys like "tv:123" that also act as favourites. skip: keys never to show. */
+  static List<Pick> recommend(Map<String, String> liked, Set<String> skip) throws IOException, JSONException {
+    List<String[]> seeds = new ArrayList<>(); // type, id, name
+    Set<String> watching = new HashSet<>();
+    Map<String, Set<Integer>> genres = new HashMap<>();
+    for (String[] f : FAVOURITES) {
+      JSONObject o = find(f[0], f[1]);
+      if (o == null || !watching.add(f[0] + ":" + o.getInt("id"))) continue;
+      seeds.add(new String[] {f[0], String.valueOf(o.getInt("id")), f[2]});
+      JSONArray g = o.optJSONArray("genre_ids");
+      for (int i = 0; g != null && i < g.length(); i++) {
+        genres.computeIfAbsent(f[0], k -> new LinkedHashSet<>()).add(g.getInt(i));
+      }
+    }
+    for (Map.Entry<String, String> e : liked.entrySet()) {
+      String[] key = e.getKey().split(":");
+      seeds.add(0, new String[] {key[0], key[1], e.getValue()});
+      watching.add(e.getKey());
+    }
+
+    Map<String, Pick> picks = new LinkedHashMap<>();
+    int checks = 0;
+    for (String[] s : seeds) {
+      JSONArray list = get(s[0] + "/" + s[1] + "/recommendations").getJSONArray("results");
+      int kept = 0;
+      for (int i = 0; i < list.length() && kept < 4 && checks < 60; i++) {
+        Pick p = pick(s[0], list.getJSONObject(i), "Because you watch " + s[2]);
+        if (p == null || watching.contains(p.key()) || skip.contains(p.key()) || picks.containsKey(p.key())) continue;
+        checks++;
+        if (onNetflix(p.type, p.id)) {
+          picks.put(p.key(), p);
+          kept++;
+        }
+      }
+    }
+    // Top up with popular Netflix titles in the same kinds of story.
+    for (Map.Entry<String, Set<Integer>> e : genres.entrySet()) {
+      StringBuilder any = new StringBuilder();
+      for (int g : e.getValue()) any.append(any.length() == 0 ? "" : "|").append(g);
+      JSONArray list = get("discover/" + e.getKey() + "?watch_region=" + REGION
+          + "&with_watch_providers=8%7C1796&sort_by=popularity.desc&with_genres=" + Uri.encode(any.toString()))
+          .getJSONArray("results");
+      int kept = 0;
+      for (int i = 0; i < list.length() && kept < 5; i++) {
+        Pick p = pick(e.getKey(), list.getJSONObject(i), "Popular on Netflix, in your kind of story");
+        if (p == null || watching.contains(p.key()) || skip.contains(p.key()) || picks.containsKey(p.key())) continue;
+        picks.put(p.key(), p);
+        kept++;
+      }
+    }
+    return new ArrayList<>(picks.values());
+  }
+}
