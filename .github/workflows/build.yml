@@ -1,0 +1,76 @@
+name: Build Nova
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Create the app
+        run: |
+          mkdir -p app/src/main/java/com/cozy/nova app/src/main/res/drawable
+          cat > settings.gradle <<'X'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          X
+          cat > app/build.gradle <<'X'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.cozy.nova'
+            compileSdk 34
+            defaultConfig { applicationId 'com.cozy.nova'; minSdk 24; targetSdk 34; versionCode 1; versionName '0.1' }
+          }
+          X
+          cat > app/src/main/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-feature android:name="android.software.leanback" android:required="false"/>
+            <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+            <application android:label="Nova" android:icon="@drawable/banner" android:banner="@drawable/banner">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          cat > app/src/main/res/drawable/banner.xml <<'X'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+            <size android:width="320dp" android:height="180dp"/>
+            <solid android:color="#5B3FB5"/>
+          </shape>
+          X
+          cat > app/src/main/java/com/cozy/nova/MainActivity.java <<'X'
+          package com.cozy.nova;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.TextView;
+          public class MainActivity extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              TextView t = new TextView(this);
+              t.setText("Hello Cozy, Nova is here");
+              t.setTextSize(40);
+              t.setTextColor(0xFFFFFFFF);
+              t.setBackgroundColor(0xFF2A1B4D);
+              t.setGravity(Gravity.CENTER);
+              setContentView(t);
+            }
+          }
+          X
+      - name: Build
+        run: gradle :app:assembleDebug
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk nova.apk
+          gh release create "test-$GITHUB_RUN_NUMBER" nova.apk --repo "$GITHUB_REPOSITORY" --title "Nova test $GITHUB_RUN_NUMBER" --notes "Test build"
