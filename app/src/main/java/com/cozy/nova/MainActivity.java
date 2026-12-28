@@ -12,6 +12,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.ViewGroup;
 import android.view.View;
 import android.widget.*;
 import java.io.*;
@@ -31,6 +33,12 @@ public class MainActivity extends Activity {
   private HorizontalScrollView scroller;
   private LinearLayout hero;
   private int lastTile;
+  private int lastShelfTile;
+  private static final int COLUMNS = 5;
+  private LinearLayout page;
+  private FrameLayout drawer;
+  private ScrollView drawerScroll;
+  private LinearLayout grid;
   private int scene;
   private int chosenMood = -1; // -1 follows the clock
   private final List<Pick> picks = new ArrayList<>();
@@ -58,7 +66,7 @@ public class MainActivity extends Activity {
     dim.setBackgroundColor(0xD9020308);
     root.addView(dim);
 
-    LinearLayout page = new LinearLayout(this);
+    page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
     page.setPadding(dp(48), dp(28), dp(48), dp(24));
     page.setClipChildren(false);
@@ -128,11 +136,31 @@ public class MainActivity extends Activity {
     page.addView(panel, sp);
 
     TextView credit = text("This product uses the TMDB API but is not endorsed or certified by TMDB. "
-        + "Streaming data by JustWatch.", 9, false);
+        + "Streaming data by JustWatch.  \u2022  Press down on the apps to see them all.", 9, false);
     credit.setAlpha(.6f);
     credit.setGravity(Gravity.CENTER);
     credit.setPadding(0, dp(8), 0, 0);
     page.addView(credit);
+
+    drawer = new FrameLayout(this);
+    drawer.setBackgroundColor(0xD9070712);
+    drawer.setVisibility(View.GONE);
+    LinearLayout sheet = new LinearLayout(this);
+    sheet.setOrientation(LinearLayout.VERTICAL);
+    sheet.setPadding(dp(48), dp(28), dp(48), dp(20));
+    TextView heading = text("All apps", 28, true);
+    heading.setPadding(dp(20), 0, 0, dp(8));
+    sheet.addView(heading);
+    drawerScroll = new ScrollView(this);
+    drawerScroll.setVerticalScrollBarEnabled(false);
+    grid = new LinearLayout(this);
+    grid.setOrientation(LinearLayout.VERTICAL);
+    grid.setPadding(0, dp(16), 0, dp(24));
+    grid.setClipChildren(false);
+    drawerScroll.addView(grid);
+    sheet.addView(drawerScroll, new LinearLayout.LayoutParams(-1, -1));
+    drawer.addView(sheet);
+    root.addView(drawer);
 
     setContentView(root);
     readCache();
@@ -141,6 +169,9 @@ public class MainActivity extends Activity {
 
   @Override protected void onResume() {
     super.onResume();
+    page.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    page.setAlpha(1f);
+    drawer.setVisibility(View.GONE);
     loadApps(); // picks up newly installed apps
     showCurrent();
     handler.postDelayed(rotate, 7000);
@@ -359,14 +390,9 @@ public class MainActivity extends Activity {
     for (int i = 0; i < shelf.getChildCount(); i++) if (shelf.getChildAt(i).hasFocus()) keep = i;
     shelf.removeAllViews();
     PackageManager pm = getPackageManager();
-    Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-    List<ResolveInfo> apps = new ArrayList<>(pm.queryIntentActivities(query, 0));
-    // Netflix first, then everything else by name.
-    apps.sort(Comparator
-        .comparing((ResolveInfo r) -> !r.activityInfo.packageName.startsWith("com.netflix"))
-        .thenComparing(r -> r.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
+    List<ResolveInfo> apps = installedApps(pm);
     for (ResolveInfo app : apps) {
-      if (!app.activityInfo.packageName.equals(getPackageName())) shelf.addView(tile(pm, app));
+      shelf.addView(tile(pm, app, 128, 72, shelf.getChildCount()));
     }
     // Tiles rise into place one after another.
     for (int i = 0; i < shelf.getChildCount(); i++) {
@@ -381,7 +407,78 @@ public class MainActivity extends Activity {
     }
   }
 
-  private View tile(PackageManager pm, ResolveInfo app) {
+  private List<ResolveInfo> installedApps(PackageManager pm) {
+    Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+    List<ResolveInfo> apps = new ArrayList<>(pm.queryIntentActivities(query, 0));
+    apps.removeIf(r -> r.activityInfo.packageName.equals(getPackageName()));
+    // Netflix first, then everything else by name.
+    apps.sort(Comparator
+        .comparing((ResolveInfo r) -> !r.activityInfo.packageName.startsWith("com.netflix"))
+        .thenComparing(r -> r.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
+    return apps;
+  }
+
+  private void openDrawer() {
+    PackageManager pm = getPackageManager();
+    List<ResolveInfo> apps = installedApps(pm);
+    if (apps.isEmpty()) return;
+    grid.removeAllViews();
+    LinearLayout row = null;
+    for (int i = 0; i < apps.size(); i++) {
+      if (i % COLUMNS == 0) {
+        row = new LinearLayout(this);
+        row.setClipChildren(false);
+        row.setPadding(dp(12), dp(6), dp(12), dp(6));
+        grid.addView(row);
+      }
+      row.addView(tile(pm, apps.get(i), 144, 81, i));
+    }
+    page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    drawer.animate().cancel();
+    drawer.setVisibility(View.VISIBLE);
+    drawer.setAlpha(0f);
+    drawer.setTranslationY(dp(160));
+    drawer.animate().alpha(1f).translationY(0f).setDuration(380)
+        .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+    page.animate().alpha(0f).setDuration(200).start();
+    drawerScroll.scrollTo(0, 0);
+    ((LinearLayout) ((LinearLayout) grid.getChildAt(0)).getChildAt(0)).getChildAt(0).requestFocus();
+  }
+
+  private boolean drawerOpen() {
+    return drawer.getVisibility() == View.VISIBLE && page.getDescendantFocusability() == ViewGroup.FOCUS_BLOCK_DESCENDANTS;
+  }
+
+  private void closeDrawer() {
+    page.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    page.animate().alpha(1f).setDuration(250).start();
+    drawer.animate().alpha(0f).translationY(dp(160)).setDuration(220)
+        .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+    if (shelf.getChildCount() > 0) {
+      ((LinearLayout) shelf.getChildAt(Math.min(lastShelfTile, shelf.getChildCount() - 1))).getChildAt(0).requestFocus();
+    }
+  }
+
+  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    int key = e.getKeyCode();
+    boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+    if (drawerOpen()) {
+      if (key == KeyEvent.KEYCODE_BACK) {
+        if (!down) closeDrawer();
+        return true;
+      }
+      if (key == KeyEvent.KEYCODE_DPAD_UP && down && grid.getChildAt(0).hasFocus()) {
+        closeDrawer();
+        return true;
+      }
+    } else if (key == KeyEvent.KEYCODE_DPAD_DOWN && down && shelf.hasFocus()) {
+      openDrawer();
+      return true;
+    }
+    return super.dispatchKeyEvent(e);
+  }
+
+  private View tile(PackageManager pm, ResolveInfo app, int width, int height, int position) {
     String name = app.loadLabel(pm).toString();
     LinearLayout column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
@@ -408,13 +505,16 @@ public class MainActivity extends Activity {
     art.setOnFocusChangeListener((v, on) -> {
       v.animate().cancel();
       if (on) {
-        int index = shelf.indexOfChild(column);
+        int index = position;
         float from = index > lastTile ? -18f : index < lastTile ? 18f : 0f; // tilt from the side you came from
         lastTile = index;
         v.setCameraDistance(dp(1200));
         v.setRotationY(from);
-        scroller.post(() -> scroller.smoothScrollTo(
-            column.getLeft() + shelf.getPaddingLeft() - (scroller.getWidth() - column.getWidth()) / 2, 0));
+        if (column.getParent() == shelf) {
+          lastShelfTile = index;
+          scroller.post(() -> scroller.smoothScrollTo(
+              column.getLeft() + shelf.getPaddingLeft() - (scroller.getWidth() - column.getWidth()) / 2, 0));
+        }
       }
       v.animate().scaleX(on ? 1.14f : 1f).scaleY(on ? 1.14f : 1f).translationY(on ? -dp(4) : 0)
           .rotationY(0f).setDuration(on ? 320 : 200)
@@ -435,8 +535,8 @@ public class MainActivity extends Activity {
             .makeScaleUpAnimation(v, 0, 0, v.getWidth(), v.getHeight()).toBundle());
       }).start();
     });
-    column.addView(art, new LinearLayout.LayoutParams(dp(128), dp(72)));
-    column.addView(label, new LinearLayout.LayoutParams(dp(128), -2));
+    column.addView(art, new LinearLayout.LayoutParams(dp(width), dp(height)));
+    column.addView(label, new LinearLayout.LayoutParams(dp(width), -2));
     return column;
   }
 
