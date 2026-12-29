@@ -720,6 +720,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         clockBlock.setAlpha(0f);
         findViewById(R.id.topButtons).setVisibility(View.GONE);
         topBar = new TopBar(this, root, new TopBar.Actions() {
+            @Override public void nextPick() {
+                if (movies != null) movies.next();
+            }
+            @Override public void freshPicks() {
+                if (movies != null) movies.fresh();
+                Toast.makeText(MainActivity.this, "Looking for new picks", Toast.LENGTH_SHORT).show();
+            }
             @Override public void talk() {
                 if (nova != null) nova.talk();
             }
@@ -2786,11 +2793,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (down) focusTile(lastDockTile);
             return true;
         }
-        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (down) topBar.step(code == KeyEvent.KEYCODE_DPAD_RIGHT);
-            return true;
-        }
-        return code == KeyEvent.KEYCODE_DPAD_UP;
+        return code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
     }
 
     @Override

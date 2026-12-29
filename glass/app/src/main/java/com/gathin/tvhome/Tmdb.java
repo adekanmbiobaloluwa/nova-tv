@@ -72,6 +72,20 @@ class Tmdb {
     return false;
   }
 
+  /** The film or series' own title artwork (English where there is one), or "" if it has none. */
+  static String logo(Pick p) throws IOException, JSONException {
+    JSONArray logos = get(p.type + "/" + p.id + "/images?include_image_language=en,null").getJSONArray("logos");
+    String other = "";
+    for (int i = 0; i < logos.length(); i++) {
+      JSONObject o = logos.getJSONObject(i);
+      String path = o.optString("file_path");
+      if (!path.endsWith(".png")) continue;
+      if (o.optString("iso_639_1").equals("en")) return path;
+      if (other.isEmpty()) other = path;
+    }
+    return other;
+  }
+
   /** The title as a pick if it is listed on Netflix here, otherwise null. */
   static Pick lookup(String type, String words, String why) throws IOException, JSONException {
     if (words.isEmpty()) return null;

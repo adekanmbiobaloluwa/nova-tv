@@ -2,6 +2,10 @@ package com.gathin.tvhome;
 
 import android.app.Activity;
 import android.app.Dialog;
+import java.util.List;
+import java.util.ArrayList;
+import android.widget.Toast;
+import android.widget.ImageView;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -15,12 +19,11 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 import java.util.function.Consumer;
 
-/** Top right: the Nova orb, then the time and profile picture that open Control Center. */
+/** The time and profile picture at the top right, which open Control Center. */
 final class TopBar {
     interface Actions {
         void talk();
@@ -30,111 +33,148 @@ final class TopBar {
         void settings();
         void screensaver();
         void homeOptions();
+        void nextPick();
+        void freshPicks();
     }
 
     private final Activity activity;
     private final Actions actions;
     private final float d;
-    private final LinearLayout bar;
-    private final View orb, profile;
+    private final LinearLayout pill;
 
     TopBar(Activity activity, FrameLayout root, Actions actions) {
         this.activity = activity;
         this.actions = actions;
         d = activity.getResources().getDisplayMetrics().density;
 
-        bar = new LinearLayout(activity);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setClipChildren(false);
-
-        TextView nova = new TextView(activity);
-        nova.setContentDescription("Talk to Nova");
-        focusable(nova, round(20, GradientDrawable.Orientation.TL_BR, 0xFF3A8DFF, 0xFFB04DFF, 0xFFFF4D9D));
-        nova.setOnClickListener(v -> actions.talk());
-        LinearLayout.LayoutParams orbSize = new LinearLayout.LayoutParams(dp(40), dp(40));
-        orbSize.rightMargin = dp(14);
-        bar.addView(nova, orbSize);
-        orb = nova;
-
-        LinearLayout pill = new LinearLayout(activity);
+        pill = new LinearLayout(activity);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(16), dp(4), dp(4), dp(4));
-        pill.setContentDescription("Control Center");
-        focusable(pill, round(24, GradientDrawable.Orientation.LEFT_RIGHT, 0x40FFFFFF, 0x26FFFFFF));
+        pill.setPadding(dp(12), dp(3), dp(3), dp(3));
+        pill.setContentDescription("Control Center. Hold OK to talk to Nova.");
+        GradientDrawable look = round(18, GradientDrawable.Orientation.LEFT_RIGHT, 0xB3E6ECF4, 0xB3E6ECF4);
+        focusable(pill, look);
+        TextClock clock = clock(0xFF1E222B);
+        pill.addView(clock);
+        pill.addView(face(28), sized(28, 28, 8));
+        pill.setOnClickListener(v -> controlCenter());
+        pill.setOnLongClickListener(v -> {
+            actions.talk();
+            return true;
+        });
+
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        place.topMargin = dp(24);
+        place.rightMargin = dp(32);
+        root.addView(pill, place);
+    }
+
+    View home() {
+        return pill;
+    }
+
+    boolean hasFocus() {
+        return pill.hasFocus();
+    }
+
+    private TextClock clock(int color) {
         TextClock clock = new TextClock(activity);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
-        clock.setTextColor(Color.WHITE);
-        clock.setTextSize(18);
-        pill.addView(clock);
+        clock.setTextColor(color);
+        clock.setTextSize(14);
+        return clock;
+    }
+
+    private TextView face(int size) {
         TextView face = new TextView(activity);
         face.setText("C");
         face.setGravity(Gravity.CENTER);
         face.setTextColor(Color.WHITE);
-        face.setTextSize(16);
-        face.setBackground(round(18, GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFFB45A, 0xFFE8508A));
-        LinearLayout.LayoutParams faceSize = new LinearLayout.LayoutParams(dp(36), dp(36));
-        faceSize.leftMargin = dp(12);
-        pill.addView(face, faceSize);
-        pill.setOnClickListener(v -> controlCenter());
-        bar.addView(pill);
-        profile = pill;
-
-        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        place.topMargin = dp(24);
-        place.rightMargin = dp(48);
-        root.addView(bar, place);
+        face.setTextSize(13);
+        face.setBackground(round(size / 2, GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFFB45A, 0xFFE8508A));
+        return face;
     }
 
-    View home() {
-        return profile;
+    private LinearLayout.LayoutParams sized(int w, int h, int left) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(w), dp(h));
+        p.leftMargin = dp(left);
+        return p;
     }
 
-    boolean hasFocus() {
-        return bar.hasFocus();
-    }
-
-    /** Left and right move between the orb and the profile. */
-    void step(boolean right) {
-        (right ? profile : orb).requestFocus();
-    }
-
+    /** The pop-up under the time: a status strip, then tiles of three sizes. */
     private void controlCenter() {
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
-        LinearLayout panel = new LinearLayout(activity);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        panel.setBackground(round(30, GradientDrawable.Orientation.TL_BR, 0xF0323A5C, 0xF0181A2E));
-        TextView heading = new TextView(activity);
-        heading.setText("Cozy");
-        heading.setTextColor(Color.WHITE);
-        heading.setTextSize(20);
-        heading.setPadding(dp(8), 0, 0, dp(10));
-        panel.addView(heading);
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.END);
+        column.setClipChildren(false);
+
+        LinearLayout strip = new LinearLayout(activity);
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setPadding(dp(14), dp(3), dp(3), dp(3));
+        strip.setBackground(round(18, GradientDrawable.Orientation.TOP_BOTTOM, 0xEB353B4A, 0xEB2A2F3D));
+        strip.addView(clock(Color.WHITE));
+        strip.addView(mark(R.drawable.ic_wifi), sized(16, 16, 14));
+        strip.addView(mark(R.drawable.ic_bluetooth), sized(16, 16, 10));
+        strip.addView(face(28), sized(28, 28, 14));
+        column.addView(strip, new LinearLayout.LayoutParams(-2, -2));
 
         GridLayout grid = new GridLayout(activity);
-        grid.setColumnCount(2);
-        tile(grid, dialog, "Talk to Nova", v -> actions.talk());
-        tile(grid, dialog, "Wi-Fi", v -> actions.wifi());
-        tile(grid, dialog, "Bluetooth", v -> actions.bluetooth());
-        tile(grid, dialog, "Settings", v -> actions.settings());
-        tile(grid, dialog, "Screensaver", v -> actions.screensaver());
-        tile(grid, dialog, "Home options", v -> actions.homeOptions());
-        inputs(id -> tileInput(grid, dialog, id));
-        panel.addView(grid);
+        grid.setColumnCount(4);
+        grid.setClipChildren(false);
+        grid.setPadding(dp(8), dp(8), dp(8), dp(8));
+        grid.setBackground(round(24, GradientDrawable.Orientation.TL_BR, 0xEB353B4A, 0xEB1D212D));
+        controls(grid, dialog);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
+        under.topMargin = dp(8);
+        column.addView(grid, under);
 
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(panel);
         FrameLayout holder = new FrameLayout(activity);
-        FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(dp(336), -2, Gravity.TOP | Gravity.END);
-        side.setMargins(0, dp(20), dp(32), dp(20));
-        holder.addView(scroll, side);
+        holder.setClipChildren(false);
+        FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        side.setMargins(0, dp(24), dp(32), 0);
+        holder.addView(column, side);
         dialog.setContentView(holder);
         Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(0x66000000));
+        window.setBackgroundDrawable(new ColorDrawable(0x26000000));
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
         dialog.show();
         grid.getChildAt(0).requestFocus();
+    }
+
+    private void controls(GridLayout grid, Dialog dialog) {
+        tile(grid, dialog, R.drawable.ic_moon, "Screensaver", 0, 0, 2, 2, v -> actions.screensaver());
+        tile(grid, dialog, R.drawable.ic_wifi, "Wi-Fi", 0, 2, 1, 2, v -> actions.wifi());
+        tile(grid, dialog, R.drawable.ic_bluetooth, "Bluetooth", 1, 2, 1, 2, v -> actions.bluetooth());
+        tile(grid, dialog, R.drawable.ic_spark, "Talk to Nova", 2, 0, 1, 2, v -> actions.talk());
+        View inputs = tile(grid, dialog, R.drawable.ic_input, "Inputs", 2, 2, 1, 2, null);
+        inputs.setOnClickListener(v -> showInputs(grid, dialog));
+        tile(grid, dialog, R.drawable.ic_settings, "Settings", 3, 0, 1, 1, v -> actions.settings());
+        tile(grid, dialog, R.drawable.ic_home_settings, "Home options", 3, 1, 1, 1, v -> actions.homeOptions());
+        tile(grid, dialog, R.drawable.ic_next, "Next movie", 3, 2, 1, 1, v -> actions.nextPick());
+        tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
+    }
+
+    private void showInputs(GridLayout grid, Dialog dialog) {
+        List<TvInputInfo> found = new ArrayList<>();
+        inputs(found::add);
+        if (found.isEmpty()) {
+            Toast.makeText(activity, "No inputs found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        grid.removeAllViews();
+        for (int i = 0; i < found.size(); i++) {
+            TvInputInfo info = found.get(i);
+            tile(grid, dialog, R.drawable.ic_input, String.valueOf(info.loadLabel(activity)), i, 0, 1, 4,
+                    v -> actions.input(info.getId()));
+        }
+        grid.getChildAt(0).requestFocus();
+    }
+
+    private ImageView mark(int icon) {
+        ImageView image = new ImageView(activity);
+        image.setImageResource(icon);
+        return image;
     }
 
     private void inputs(Consumer<TvInputInfo> each) {
@@ -145,27 +185,39 @@ final class TopBar {
         }
     }
 
-    private void tileInput(GridLayout grid, Dialog dialog, TvInputInfo info) {
-        tile(grid, dialog, String.valueOf(info.loadLabel(activity)), v -> actions.input(info.getId()));
-    }
-
-    private void tile(GridLayout grid, Dialog dialog, String label, View.OnClickListener then) {
-        TextView t = new TextView(activity);
-        t.setText(label);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(14);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(8), dp(8), dp(8), dp(8));
-        focusable(t, round(20, GradientDrawable.Orientation.TOP_BOTTOM, 0x38FFFFFF, 0x1FFFFFFF));
-        t.setOnClickListener(v -> {
-            dialog.dismiss();
-            then.onClick(v);
-        });
-        GridLayout.LayoutParams cell = new GridLayout.LayoutParams();
-        cell.width = dp(138);
-        cell.height = dp(70);
-        cell.setMargins(dp(6), dp(6), dp(6), dp(6));
+    /** Big tiles stack icon over name, wide ones put them side by side, small ones show the icon only. */
+    private View tile(GridLayout grid, Dialog dialog, int icon, String label, int row, int col, int rows,
+            int cols, View.OnClickListener then) {
+        boolean big = rows == 2, small = cols == 1;
+        LinearLayout t = new LinearLayout(activity);
+        t.setOrientation(big ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        t.setGravity(big || small ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        t.setPadding(big || small ? 0 : dp(12), 0, big || small ? 0 : dp(8), 0);
+        t.setContentDescription(label);
+        int size = big ? 44 : 22;
+        t.addView(mark(icon), sized(size, size, 0));
+        if (!small) {
+            TextView name = new TextView(activity);
+            name.setText(label);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(12);
+            name.setMaxLines(2);
+            name.setPadding(big ? 0 : dp(8), big ? dp(8) : 0, 0, 0);
+            t.addView(name);
+        }
+        focusable(t, round(16, GradientDrawable.Orientation.TOP_BOTTOM, 0x2EFFFFFF, 0x1CFFFFFF));
+        if (then != null) {
+            t.setOnClickListener(v -> {
+                dialog.dismiss();
+                then.onClick(v);
+            });
+        }
+        GridLayout.LayoutParams cell = new GridLayout.LayoutParams(GridLayout.spec(row, rows), GridLayout.spec(col, cols));
+        cell.width = dp(60 * cols + 6 * (cols - 1));
+        cell.height = dp(56 * rows + 6 * (rows - 1));
+        cell.setMargins(dp(3), dp(3), dp(3), dp(3));
         grid.addView(t, cell);
+        return t;
     }
 
     private void focusable(View v, GradientDrawable look) {

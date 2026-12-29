@@ -57,6 +57,8 @@ final class MovieShelf {
         }
     };
 
+    private final ImageView logo;
+
     MovieShelf(Activity activity, FrameLayout root, int artIndex, Consumer<Bitmap> frostSink) {
         this.activity = activity;
         this.frostSink = frostSink;
@@ -102,7 +104,30 @@ final class MovieShelf {
         place.bottomMargin = (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.36f);
         root.addView(panel, place);
 
+        logo = new ImageView(activity);
+        logo.setAdjustViewBounds(true);
+        logo.setMaxWidth(dp(300));
+        logo.setMaxHeight(dp(120));
+        logo.setScaleType(ImageView.ScaleType.FIT_START);
+        logo.setVisibility(View.GONE);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        corner.leftMargin = dp(48);
+        corner.topMargin = dp(32);
+        root.addView(logo, corner);
+
         readCache();
+    }
+
+    /** Moves straight to the next title. */
+    void next() {
+        holdUntil = 0;
+        index++;
+        show();
+    }
+
+    /** Asks for a new set of titles. */
+    void fresh() {
+        refresh();
     }
 
     boolean hasFocus() {
@@ -139,6 +164,7 @@ final class MovieShelf {
     void setCovered(float amount) {
         covered = amount > 0.05f;
         panel.setAlpha(Math.max(0f, 1f - amount * 2f));
+        logo.setAlpha(panel.getAlpha());
         updateVisibility();
     }
 
@@ -168,6 +194,7 @@ final class MovieShelf {
         new Thread(() -> {
             final Bitmap picture = artwork(p);
             final Bitmap frost = picture == null ? null : Frost.of(picture);
+            final Bitmap mark = picture == null ? null : titleArt(p);
             handler.post(() -> {
                 if (mine != request || !running || picture == null) return;
                 boolean changed = shown != p;
@@ -180,6 +207,9 @@ final class MovieShelf {
                     if (frost != null) frostSink.accept(frost);
                 }
                 title.setText(p.title);
+                logo.setImageBitmap(mark);
+                logo.setVisibility(mark == null ? View.GONE : View.VISIBLE);
+                title.setVisibility(mark == null ? View.VISIBLE : View.GONE);
                 why.setText(p.why);
                 overview.setText(p.overview);
                 like.setText(liked().containsKey(p.key()) ? "Liked" : "Like");
@@ -189,11 +219,29 @@ final class MovieShelf {
     }
 
     private Bitmap artwork(Pick p) {
-        File file = new File(activity.getCacheDir(), p.backdrop.replace("/", ""));
+        return picture(p.backdrop, "w1280", Bitmap.Config.RGB_565);
+    }
+
+    private Bitmap titleArt(Pick p) {
+        try {
+            String key = "logo:" + p.key();
+            String path = prefs().getString(key, null);
+            if (path == null) {
+                path = Tmdb.logo(p);
+                prefs().edit().putString(key, path).apply();
+            }
+            return path.isEmpty() ? null : picture(path, "w500", Bitmap.Config.ARGB_8888);
+        } catch (IOException | JSONException e) {
+            return null;
+        }
+    }
+
+    private Bitmap picture(String path, String size, Bitmap.Config config) {
+        File file = new File(activity.getCacheDir(), path.replace("/", ""));
         try {
             if (!file.exists()) {
                 File part = File.createTempFile("art", ".part", activity.getCacheDir());
-                URLConnection c = new URL("https://image.tmdb.org/t/p/w1280" + p.backdrop).openConnection();
+                URLConnection c = new URL("https://image.tmdb.org/t/p/" + size + path).openConnection();
                 c.setConnectTimeout(10000);
                 c.setReadTimeout(10000);
                 try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
@@ -203,7 +251,7 @@ final class MovieShelf {
                 if (!part.renameTo(file)) return null;
             }
             BitmapFactory.Options light = new BitmapFactory.Options();
-            light.inPreferredConfig = Bitmap.Config.RGB_565;
+            light.inPreferredConfig = config;
             return BitmapFactory.decodeFile(file.getPath(), light);
         } catch (IOException | OutOfMemoryError e) {
             return null;
