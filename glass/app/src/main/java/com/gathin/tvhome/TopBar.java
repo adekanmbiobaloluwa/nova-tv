@@ -37,6 +37,7 @@ final class TopBar {
         void nextPick();
         void freshPicks();
         void update();
+        void briefing();
         String phoneInfo();
     }
 
@@ -44,6 +45,7 @@ final class TopBar {
     private final Actions actions;
     private final float d;
     private final LinearLayout pill;
+    private final TextView weather;
 
     TopBar(Activity activity, FrameLayout root, Actions actions) {
         this.activity = activity;
@@ -56,6 +58,12 @@ final class TopBar {
         pill.setContentDescription("Control Center. Hold OK to talk to Nova.");
         GradientDrawable look = round(18, GradientDrawable.Orientation.LEFT_RIGHT, 0xB3E6ECF4, 0xB3E6ECF4);
         focusable(pill, look);
+        weather = new TextView(activity);
+        weather.setTextColor(0xFF1E222B);
+        weather.setTextSize(14);
+        weather.setPadding(0, 0, dp(10), 0);
+        weather.setVisibility(View.GONE);
+        pill.addView(weather);
         TextClock clock = clock(0xFF1E222B);
         pill.addView(clock);
         View mine = face(28);
@@ -75,6 +83,11 @@ final class TopBar {
         place.topMargin = dp(24);
         place.rightMargin = dp(32);
         root.addView(pill, place);
+    }
+
+    void setWeather(String text) {
+        weather.setText(text);
+        weather.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     View home() {
@@ -148,7 +161,7 @@ final class TopBar {
         column.addView(grid, under);
 
         TextView phone = new TextView(activity);
-        phone.setText(actions.phoneInfo());
+        phone.setText(actions.phoneInfo() + "\nWeather: Open-Meteo.com");
         phone.setTextColor(Color.WHITE);
         phone.setTextSize(12);
         phone.setPadding(dp(16), dp(10), dp(16), dp(10));
@@ -187,7 +200,8 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_home_settings, "Home options", 3, 1, 1, 1, v -> actions.homeOptions());
         tile(grid, dialog, R.drawable.ic_next, "Next movie", 3, 2, 1, 1, v -> actions.nextPick());
         tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
-        tile(grid, dialog, R.drawable.ic_refresh, "Check for update", 4, 0, 1, 4, v -> actions.update());
+        tile(grid, dialog, R.drawable.ic_spark, "Briefing", 4, 0, 1, 2, v -> actions.briefing());
+        tile(grid, dialog, R.drawable.ic_refresh, "Update", 4, 2, 1, 2, v -> actions.update());
     }
 
     private void showInputs(GridLayout grid, Dialog dialog) {

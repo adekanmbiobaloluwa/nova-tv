@@ -145,6 +145,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private NowPlaying music;
     private Welcome welcome;
     private Updater updater;
+    private Living living;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -734,6 +735,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (movies != null) movies.fresh();
                 Toast.makeText(MainActivity.this, "Looking for new picks", Toast.LENGTH_SHORT).show();
             }
+            @Override public void briefing() {
+                // Once Control Center has closed.
+                root.postDelayed(() -> {
+                    if (living != null) living.brief(true);
+                }, 300);
+            }
             @Override public void update() {
                 if (updater == null) updater = new Updater(MainActivity.this);
                 updater.run();
@@ -798,7 +805,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         .setDuration(160).start());
             }
         }
-        if (nova != null) nova.raise();
+        if (nova != null && movies != null) {
+            living = new Living(this, root, movies, nova, topBar);
+            nova.raise();
+        }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
 
         // Hide the glass when focus leaves the tiles.
@@ -880,6 +890,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         if (movies != null) {
             movies.start();
+            if (living != null) living.start();
             music.start();
             if (Welcome.due()) {
                 welcome = new Welcome(this);
@@ -1046,6 +1057,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         if (movies != null) movies.stop();
+        if (living != null) living.stop();
         if (music != null) music.stop();
         if (welcome != null) welcome.skip();
         Welcome.leaving();

@@ -45,6 +45,7 @@ final class MovieShelf {
     private boolean loading, running, covered;
     private long holdUntil;
     private boolean away;
+    private Living.Mood mood;
 
     private final Runnable rotate = new Runnable() {
         @Override
@@ -54,7 +55,7 @@ final class MovieShelf {
                 index++;
                 show();
             }
-            handler.postDelayed(this, ROTATE_MS);
+            handler.postDelayed(this, mood == Living.Mood.NIGHT ? ROTATE_MS * 2 : ROTATE_MS);
         }
     };
 
@@ -140,6 +141,20 @@ final class MovieShelf {
             show();
         }
         updateVisibility();
+    }
+
+    /** Films first in the evening, series first the rest of the time; slower changes at night. */
+    void setMood(Living.Mood now) {
+        if (mood == now || picks.isEmpty()) return;
+        mood = now;
+        String first = now == Living.Mood.EVENING ? "movie" : "tv";
+        picks.sort((a, b) -> Boolean.compare(!a.type.equals(first), !b.type.equals(first)));
+        index = 0;
+        show();
+    }
+
+    String currentTitle() {
+        return shown == null ? "" : shown.title;
     }
 
     boolean hasFocus() {

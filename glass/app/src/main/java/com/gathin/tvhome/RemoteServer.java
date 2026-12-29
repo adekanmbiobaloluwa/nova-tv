@@ -16,6 +16,8 @@ final class RemoteServer {
         String avatar(byte[] picture);
 
         String key(String key);
+
+        String city(String city);
     }
 
     private static final int MAX_BODY = 4096;
@@ -65,7 +67,7 @@ final class RemoteServer {
             if (request.startsWith("GET / ")) {
                 send(s, "200 OK", "text/html", PAGE);
             } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")
-                    || request.startsWith("POST /avatar ") || request.startsWith("POST /key ")) && length > 0
+                    || request.startsWith("POST /avatar ") || request.startsWith("POST /key ") || request.startsWith("POST /city ")) && length > 0
                     && length <= (request.startsWith("POST /avatar ") ? MAX_PICTURE : MAX_BODY)) {
                 byte[] body = new byte[length];
                 new DataInputStream(in).readFully(body);
@@ -79,6 +81,9 @@ final class RemoteServer {
                 }
                 else if (request.startsWith("POST /key ")) {
                     send(s, "200 OK", "text/plain", asker.key(form.getOrDefault("key", "").trim()));
+                }
+                else if (request.startsWith("POST /city ")) {
+                    send(s, "200 OK", "text/plain", asker.city(form.getOrDefault("city", "").trim()));
                 }
                 else if (request.startsWith("POST /spotify ")) send(s, "200 OK", "text/plain", asker.spotify(form));
                 else if (question.isEmpty()) send(s, "200 OK", "text/plain", "Ask me something.");
@@ -148,6 +153,8 @@ final class RemoteServer {
             + "<details><summary>AI key</summary><p>Paste your Gemini key once. It is saved on your TV only.</p>"
             + "<input id=k type=password placeholder='Gemini key' autocomplete=off><button id=ks>Save key</button>"
             + "<p id=km>Not saved from this phone yet.</p></details>"
+            + "<details><summary>Weather city</summary><input id=cy placeholder='Your city, e.g. Ibadan'>"
+            + "<button id=cys>Save city</button><p id=cym>Lagos is used until you change it.</p></details>"
             + "<details><summary>My picture</summary>"
             + "<p>Choose your Memoji or a photo.</p><input id=pic type=file accept='image/*'>"
             + "<p id=pm>No new picture yet.</p></details>"
@@ -188,5 +195,9 @@ final class RemoteServer {
             + "fetch('/key',{method:'POST',body:new URLSearchParams({code:c.value.trim(),key:k.value.trim()})})"
             + ".then(function(r){return r.text()}).then(function(a){km.textContent=a;k.value=''})"
             + ".catch(function(){km.textContent='I cannot reach the TV.'})}"
+            + ";var cym=document.getElementById('cym');document.getElementById('cys').onclick=function(){"
+            + "cym.textContent='Checking...';fetch('/city',{method:'POST',body:new URLSearchParams({code:c.value.trim(),"
+            + "city:document.getElementById('cy').value.trim()})}).then(function(r){return r.text()})"
+            + ".then(function(a){cym.textContent=a}).catch(function(){cym.textContent='I cannot reach the TV.'})}"
             + "</script></body></html>";
 }

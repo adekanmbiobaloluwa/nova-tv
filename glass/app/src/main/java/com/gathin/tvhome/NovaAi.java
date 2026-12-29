@@ -64,6 +64,15 @@ final class NovaAi {
                 }
 
                 @Override
+                public String city(String city) {
+                    if (city.isEmpty() || city.length() > 60) return "Type a city name.";
+                    String problem = Living.setCity(activity, city);
+                    if (problem == null) problem = Living.update(activity);
+                    return problem != null ? problem
+                            : Living.forecast(activity) + " The TV will show it within a minute.";
+                }
+
+                @Override
                 public String avatar(byte[] picture) {
                     return Avatar.save(activity, picture);
                 }
@@ -146,6 +155,16 @@ final class NovaAi {
             map.put(r.activityInfo.packageName, r.loadLabel(pm).toString());
         }
         return map;
+    }
+
+    /** Says something on the live screen without being asked a question. */
+    void announce(String words, boolean aloud) {
+        if (!inFront) return;
+        stage.show("", words);
+        stage.level(0.6f);
+        if (aloud) voice.say(words);
+        handler.removeCallbacks(hideStage);
+        handler.postDelayed(hideStage, 3000 + words.length() * 80L);
     }
 
     private String aiKey() {
@@ -289,7 +308,7 @@ final class NovaAi {
     private JSONObject think(String question, Map<String, String> apps) throws IOException, JSONException {
         String rules = "You are Nova, the friendly assistant built into Cozy's TV. Keep replies under 40 words. "
                 + "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. The time is "
-                + new Date() + ". Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
+                + new Date() + ". Weather now: " + Living.forecast(activity) + " Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
                 + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\", \"app\": package name from the list, "
                 + "\"query\": what to search Spotify for, \"kind\": \"track\" | \"artist\" | \"playlist\", "
                 + "\"command\": \"pause\" | \"resume\" | \"next\" | \"previous\", "
