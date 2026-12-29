@@ -142,6 +142,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private MovieShelf movies;
     private NovaAi nova;
     private TopBar topBar;
+    private NowPlaying music;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -555,6 +556,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         float down = list.computeVerticalScrollOffset() / (screen.heightPixels * 0.25f);
                         drawerGlass.setAlpha(Math.max(0f, Math.min(1f, down)));
                         if (movies != null) movies.setCovered(Math.max(0f, Math.min(1f, down)));
+                        if (music != null) music.setCovered(Math.max(0f, Math.min(1f, down)));
                     }
                 });
                 java.util.function.Consumer<android.graphics.Bitmap> applyFrost = blurred -> {
@@ -566,6 +568,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     grid.invalidate();
                 };
                 movies = new MovieShelf(this, root, wallpaperPlayer.layers(), applyFrost);
+                // Just above the movie picture, so the dock stays in front of it.
+                music = new NowPlaying(this, root, wallpaperPlayer.layers() + 1, movies, applyFrost);
                 nova = new NovaAi(this, root, movies);
                 // Wallpapers only colour the glass until the first movie picture arrives.
                 wallpaperPlayer.setFrostListener(blurred -> {
@@ -866,6 +870,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         if (movies != null) {
             movies.start();
+            music.start();
             nova.start();
             // The movie title takes the place of the large app name.
             heroName.setVisibility(View.GONE);
@@ -1027,6 +1032,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         if (movies != null) movies.stop();
+        if (music != null) music.stop();
         if (nova != null) nova.stop();
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
@@ -1161,7 +1167,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int tile = focusedTilePosition();
             boolean dock = tile >= 0 && tile < COLUMNS && gridAtRest;
             if (dock) lastDockTile = tile;
-            if (movies.handleKey(event, dock, () -> focusTile(lastDockTile))) return true;
+            Runnable toDock = () -> focusTile(lastDockTile);
+            if (music.isShowing() ? music.handleKey(event, dock, toDock) : movies.handleKey(event, dock, toDock)) {
+                return true;
+            }
             if (dock && topBar != null && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) topBar.home().requestFocus();
                 return true;
@@ -2780,7 +2789,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
         }
         if (topBar == null) return false;
-        if (movies != null && movies.hasFocus() && code == KeyEvent.KEYCODE_DPAD_UP) {
+        if ((movies != null && movies.hasFocus() || music != null && music.hasFocus())
+                && code == KeyEvent.KEYCODE_DPAD_UP) {
             if (down) topBar.home().requestFocus();
             return true;
         }

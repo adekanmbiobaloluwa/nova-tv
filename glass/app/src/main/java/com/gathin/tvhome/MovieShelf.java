@@ -44,12 +44,13 @@ final class MovieShelf {
     private int index, request;
     private boolean loading, running, covered;
     private long holdUntil;
+    private boolean away;
 
     private final Runnable rotate = new Runnable() {
         @Override
         public void run() {
             // Stay on a title while its buttons are selected or the app grid is open.
-            if (!panel.hasFocus() && !covered && System.currentTimeMillis() > holdUntil) {
+            if (!panel.hasFocus() && !covered && !away && System.currentTimeMillis() > holdUntil) {
                 index++;
                 show();
             }
@@ -130,6 +131,17 @@ final class MovieShelf {
         refresh();
     }
 
+    /** Steps aside while the music screen is up, and takes the glass colours back afterwards. */
+    void setAway(boolean value) {
+        away = value;
+        logo.setTranslationX(value ? -10000f : 0f);
+        if (!value) {
+            shown = null;
+            show();
+        }
+        updateVisibility();
+    }
+
     boolean hasFocus() {
         return panel.hasFocus();
     }
@@ -184,7 +196,7 @@ final class MovieShelf {
     }
 
     private void updateVisibility() {
-        panel.setVisibility(shown != null && panel.getAlpha() > 0.05f ? View.VISIBLE : View.INVISIBLE);
+        panel.setVisibility(!away && shown != null && panel.getAlpha() > 0.05f ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void show() {
@@ -204,7 +216,7 @@ final class MovieShelf {
                     art.setVisibility(View.VISIBLE);
                     art.setAlpha(0.3f);
                     art.animate().alpha(1f).setDuration(700).start();
-                    if (frost != null) frostSink.accept(frost);
+                    if (frost != null && !away) frostSink.accept(frost);
                 }
                 title.setText(p.title);
                 logo.setImageBitmap(mark);
