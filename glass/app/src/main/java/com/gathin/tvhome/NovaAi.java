@@ -61,7 +61,19 @@ final class NovaAi {
         }
         code = saved;
         try {
-            new RemoteServer(code, this::ask).start(PORT);
+            Spotify account = new Spotify(activity);
+            new RemoteServer(code, new RemoteServer.Asker() {
+                @Override
+                public String ask(String question) {
+                    return NovaAi.this.ask(question);
+                }
+
+                @Override
+                public String spotify(Map<String, String> form) {
+                    return form.containsKey("address") ? account.finish(form.get("address"))
+                            : account.start(form.getOrDefault("client", "").trim());
+                }
+            }).start(PORT);
         } catch (IOException e) {
             address.setText("Nova's phone page could not start");
         }

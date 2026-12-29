@@ -1,6 +1,12 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
+import android.widget.ImageView;
+import android.view.ViewOutlineProvider;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.Outline;
+import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
@@ -14,11 +20,18 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLConnection;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
- * The music screen: takes the movie picks' place while something is playing. This TV will not install an app
- * that asks to read song details, so it offers the buttons only, sent as the remote's media keys.
+ * The music screen: takes the movie picks' place while something is playing. With Spotify connected it shows the
+ * cover and song. For other apps it offers the buttons only, sent as the remote's media keys.
  */
 final class NowPlaying {
     private static final long CHECK_MS = 1500;
@@ -27,7 +40,15 @@ final class NowPlaying {
     private final Activity activity;
     private final MovieShelf movies;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final View background;
+    private final ImageView background, cover;
+    private final TextView label, title, artist;
+    private final Consumer<Bitmap> frostSink;
+    private final Spotify spotify;
+    private final ExecutorService web = Executors.newSingleThreadExecutor();
+    private Spotify.Track track;
+    private String artUrl = "";
+    private boolean asking;
+    private long lastPlaying;
     private final LinearLayout panel;
     private final TextView play;
     private final BooleanSupplier novaBusy;
@@ -43,14 +64,19 @@ final class NowPlaying {
         }
     };
 
-    NowPlaying(Activity activity, FrameLayout root, int backIndex, MovieShelf movies, BooleanSupplier novaBusy) {
+    NowPlaying(Activity activity, FrameLayout root, int backIndex, MovieShelf movies, BooleanSupplier novaBusy,
+            Consumer<Bitmap> frostSink) {
+        this.frostSink = frostSink;
+        spotify = new Spotify(activity);
         this.activity = activity;
         this.movies = movies;
         this.novaBusy = novaBusy;
 
-        background = new View(activity);
+        background = new ImageView(activity);
+        background.setScaleType(ImageView.ScaleType.FIT_XY);
         background.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF2B2F77, 0xFF6B2C7E, 0xFF12121F}));
+        background.setForeground(new ColorDrawable(0x55000000));
         background.setVisibility(View.GONE);
         root.addView(background, backIndex, new FrameLayout.LayoutParams(-1, -1));
 
@@ -59,16 +85,31 @@ final class NowPlaying {
         panel.setClipChildren(false);
         panel.setVisibility(View.GONE);
 
+        cover = new ImageView(activity);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(18));
+            }
+        });
+        cover.setClipToOutline(true);
+        cover.setVisibility(View.GONE);
+        LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(dp(180), dp(180));
+        square.rightMargin = dp(24);
+        panel.addView(cover, square);
+
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setClipChildren(false);
-        TextView label = text(12);
+        label = text(12);
         label.setAlpha(.7f);
-        label.setText("NOW PLAYING");
-        TextView title = text(30);
-        title.setText("Music is playing");
+        title = text(30);
+        artist = text(17);
+        artist.setAlpha(.85f);
         words.addView(label);
         words.addView(title);
+        words.addView(artist);
         LinearLayout buttons = new LinearLayout(activity);
         buttons.setPadding(0, dp(14), 0, 0);
         buttons.setClipChildren(false);
@@ -122,24 +163,86 @@ final class NowPlaying {
         return false;
     }
 
+    /** Asks Spotify first; other music apps are noticed by their sound. */
     private void update() {
+        if (!spotify.connected()) {
+            apply(null, null);
+            return;
+        }
+        if (asking) return;
+        asking = true;
+        final String had = artUrl;
+        web.execute(() -> {
+            Spotify.Track found = null;
+            Bitmap picture = null;
+            try {
+                found = spotify.now();
+                if (found != null && !found.art.isEmpty() && !found.art.equals(had)) picture = download(found.art);
+            } catch (Exception ignored) {
+                // Offline or signed out: fall back to the plain card.
+            }
+            final Spotify.Track result = found;
+            final Bitmap art = picture;
+            handler.post(() -> {
+                asking = false;
+                apply(result, art);
+            });
+        });
+    }
+
+    private void apply(Spotify.Track found, Bitmap art) {
         AudioManager audio = (AudioManager) activity.getSystemService(Activity.AUDIO_SERVICE);
         // Nova's own voice is sound too, so ignore it. Two checks in a row skips short clicks.
         soundChecks = audio.isMusicActive() && !novaBusy.getAsBoolean() ? soundChecks + 1 : 0;
-        boolean playing = soundChecks >= 2;
+        boolean sound = soundChecks >= 2;
         long now = SystemClock.elapsedRealtime();
+        // A paused Spotify song counts only for a while after it last played.
+        if (found != null && found.playing) lastPlaying = now;
+        boolean useSpotify = found != null
+                && (found.playing || !sound && lastPlaying > 0 && now - lastPlaying < KEEP_MS);
+        track = useSpotify ? found : null;
+        boolean playing = useSpotify ? found.playing : sound;
         if (playing) pausedAt = 0;
-        // Stays up after the Pause button, so there is something to press Play on.
-        if (!playing && !(showing && pausedAt > 0 && now - pausedAt < KEEP_MS)) {
+        if (!useSpotify && !sound && !(showing && pausedAt > 0 && now - pausedAt < KEEP_MS)) {
             hide();
             return;
         }
         play.setText(playing ? "Pause" : "Play");
-        if (!showing) {
+        boolean first = !showing;
+        if (first) {
             showing = true;
             movies.setAway(true);
             panel.setVisibility(panel.getAlpha() > 0.05f ? View.VISIBLE : View.INVISIBLE);
             background.setVisibility(View.VISIBLE);
+        }
+        label.setText(useSpotify ? "NOW PLAYING  •  SPOTIFY" : "NOW PLAYING");
+        title.setText(useSpotify ? found.title : "Music is playing");
+        artist.setText(useSpotify ? found.artist : "");
+        if (!useSpotify) {
+            clearArt();
+        } else if (art != null) {
+            artUrl = found.art;
+            cover.setImageBitmap(art);
+            cover.setVisibility(View.VISIBLE);
+            Bitmap frost = Frost.of(art);
+            background.setImageBitmap(frost);
+            frostSink.accept(frost);
+        }
+    }
+
+    private void clearArt() {
+        artUrl = "";
+        cover.setVisibility(View.GONE);
+        cover.setImageDrawable(null);
+        background.setImageDrawable(null);
+    }
+
+    private static Bitmap download(String url) throws IOException {
+        URLConnection c = new URL(url).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(8000);
+        try (InputStream in = c.getInputStream()) {
+            return BitmapFactory.decodeStream(in);
         }
     }
 
@@ -147,21 +250,41 @@ final class NowPlaying {
         if (!showing) return;
         showing = false;
         pausedAt = 0;
+        lastPlaying = 0;
+        clearArt();
         background.setVisibility(View.GONE);
         panel.setVisibility(View.GONE);
         movies.setAway(false);
     }
 
     private void key(int code) {
-        AudioManager audio = (AudioManager) activity.getSystemService(Activity.AUDIO_SERVICE);
-        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
-        if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            boolean pausing = "Pause".contentEquals(play.getText());
+        boolean toggle = code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        boolean pausing = toggle && "Pause".contentEquals(play.getText());
+        if (toggle) {
             play.setText(pausing ? "Play" : "Pause");
             pausedAt = pausing ? SystemClock.elapsedRealtime() : 0;
             soundChecks = 0;
         }
+        if (track == null) {
+            press(code);
+            return;
+        }
+        web.execute(() -> {
+            try {
+                if (pausing) spotify.pause();
+                else if (toggle) spotify.play();
+                else if (code == KeyEvent.KEYCODE_MEDIA_NEXT) spotify.next();
+                else spotify.previous();
+            } catch (Exception e) {
+                handler.post(() -> press(code));
+            }
+        });
+    }
+
+    private void press(int code) {
+        AudioManager audio = (AudioManager) activity.getSystemService(Activity.AUDIO_SERVICE);
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
     private TextView text(int size) {

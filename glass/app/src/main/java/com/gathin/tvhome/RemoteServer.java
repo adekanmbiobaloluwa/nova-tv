@@ -10,6 +10,8 @@ import java.util.concurrent.*;
 final class RemoteServer {
     interface Asker {
         String ask(String question);
+
+        String spotify(Map<String, String> form);
     }
 
     private static final int MAX_BODY = 4096;
@@ -57,13 +59,14 @@ final class RemoteServer {
             }
             if (request.startsWith("GET / ")) {
                 send(s, "200 OK", "text/html", PAGE);
-            } else if (request.startsWith("POST /ask ") && length > 0 && length <= MAX_BODY) {
+            } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")) && length > 0 && length <= MAX_BODY) {
                 byte[] body = new byte[length];
                 new DataInputStream(in).readFully(body);
                 Map<String, String> form = form(new String(body, StandardCharsets.UTF_8));
                 String problem = check(form.get("code"));
                 String question = form.getOrDefault("q", "").trim();
                 if (problem != null) send(s, "403 Forbidden", "text/plain", problem);
+                else if (request.startsWith("POST /spotify ")) send(s, "200 OK", "text/plain", asker.spotify(form));
                 else if (question.isEmpty()) send(s, "200 OK", "text/plain", "Ask me something.");
                 else send(s, "200 OK", "text/plain", asker.ask(question));
             } else {
@@ -127,7 +130,14 @@ final class RemoteServer {
             + "</style></head><body><h1>NOVA</h1>"
             + "<input id=c inputmode=numeric placeholder='Code shown on your TV'>"
             + "<form id=f><input id=q placeholder='Ask Nova, or use the keyboard mic' autocomplete=off>"
-            + "<button>Send</button></form><div id=log></div><script>"
+            + "<button>Send</button></form><div id=log></div>"
+            + "<details><summary>Connect Spotify</summary>"
+            + "<p>In your Spotify developer app, use this Redirect URI: http://127.0.0.1:8765/callback</p>"
+            + "<input id=cid placeholder='Spotify Client ID' autocomplete=off><button id=s1>1. Get sign-in link</button>"
+            + "<a id=go target=_blank style='display:none;color:#7dffa8;font-size:20px'>2. Open Spotify sign-in</a>"
+            + "<p>3. After you agree, the next page will not load. That is expected. Copy its whole address.</p>"
+            + "<input id=back placeholder='Paste the address here' autocomplete=off><button id=s2>4. Finish</button>"
+            + "<p id=sm>Not finished yet.</p></details><script>"
             + "var c=document.getElementById('c'),q=document.getElementById('q'),log=document.getElementById('log');"
             + "try{c.value=localStorage.novaCode||''}catch(e){}"
             + "function add(t,m){var p=document.createElement('p');p.textContent=t;if(m)p.className='me';"
@@ -137,5 +147,13 @@ final class RemoteServer {
             + "fetch('/ask',{method:'POST',body:new URLSearchParams({code:c.value.trim(),q:t})})"
             + ".then(function(r){return r.text()}).then(function(a){w.textContent=a})"
             + ".catch(function(){w.textContent='I cannot reach the TV. Is Nova Glass open, on the same Wi-Fi?'})}"
+            + "function sp(o){o.code=c.value.trim();try{localStorage.novaCode=c.value}catch(x){}"
+            + "return fetch('/spotify',{method:'POST',body:new URLSearchParams(o)}).then(function(r){return r.text()})}"
+            + "var sm=document.getElementById('sm'),go=document.getElementById('go');"
+            + "document.getElementById('s1').onclick=function(){sp({client:document.getElementById('cid').value.trim()})"
+            + ".then(function(a){if(a.indexOf('https://accounts.spotify.com/')===0){go.href=a;go.style.display='block';"
+            + "sm.textContent='Tap the green link.'}else sm.textContent=a})};"
+            + "document.getElementById('s2').onclick=function(){sm.textContent='Connecting...';"
+            + "sp({address:document.getElementById('back').value}).then(function(a){sm.textContent=a})}"
             + "</script></body></html>";
 }
