@@ -138,6 +138,12 @@ final class TopBar {
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(0x26000000));
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        // The open panel has its own strip, so the small pill steps out of the way until it closes.
+        pill.setVisibility(View.INVISIBLE);
+        dialog.setOnDismissListener(closed -> {
+            pill.setVisibility(View.VISIBLE);
+            pill.requestFocus();
+        });
         dialog.show();
         grid.getChildAt(0).requestFocus();
     }
@@ -202,8 +208,9 @@ final class TopBar {
             name.setTextColor(Color.WHITE);
             name.setTextSize(12);
             name.setMaxLines(2);
+            if (big) name.setGravity(Gravity.CENTER_HORIZONTAL);
             name.setPadding(big ? 0 : dp(8), big ? dp(8) : 0, 0, 0);
-            t.addView(name);
+            t.addView(name, new LinearLayout.LayoutParams(big ? -1 : -2, -2));
         }
         focusable(t, round(16, GradientDrawable.Orientation.TOP_BOTTOM, 0x2EFFFFFF, 0x1CFFFFFF));
         if (then != null) {
