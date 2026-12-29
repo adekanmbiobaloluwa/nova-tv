@@ -36,6 +36,7 @@ final class TopBar {
         void homeOptions();
         void nextPick();
         void freshPicks();
+        void update();
         String phoneInfo();
     }
 
@@ -186,6 +187,7 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_home_settings, "Home options", 3, 1, 1, 1, v -> actions.homeOptions());
         tile(grid, dialog, R.drawable.ic_next, "Next movie", 3, 2, 1, 1, v -> actions.nextPick());
         tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
+        tile(grid, dialog, R.drawable.ic_refresh, "Check for update", 4, 0, 1, 4, v -> actions.update());
     }
 
     private void showInputs(GridLayout grid, Dialog dialog) {

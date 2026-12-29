@@ -102,6 +102,46 @@ final class Spotify {
         call("PUT", "pause");
     }
 
+    /** What Cozy asked to hear: the id to play and its name, or null if Spotify has nothing like it. */
+    String[] find(String words, String kind) throws IOException, JSONException {
+        HttpURLConnection c = open("https://api.spotify.com/v1/search?limit=1&type=" + kind + "&q="
+                + Uri.encode(words), "GET");
+        c.setRequestProperty("Authorization", "Bearer " + access());
+        int status = c.getResponseCode();
+        if (status != 200) throw new IOException("Spotify answered " + status);
+        JSONArray items = new JSONObject(read(c)).getJSONObject(kind + "s").getJSONArray("items");
+        JSONObject first = items.optJSONObject(0);
+        if (first == null) return null;
+        return new String[]{first.getString("uri"), first.optString("name")};
+    }
+
+    /** The Spotify device to play on, the TV for preference, or null if none is awake. */
+    String device() throws IOException, JSONException {
+        JSONArray all = new JSONObject(call("GET", "devices")).getJSONArray("devices");
+        String active = null;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject d = all.getJSONObject(i);
+            if (d.optString("type").equalsIgnoreCase("TV")) return d.optString("id");
+            if (d.optBoolean("is_active")) active = d.optString("id");
+        }
+        return active;
+    }
+
+    void start(String uri, String device) throws IOException, JSONException {
+        JSONObject what = new JSONObject();
+        if (uri.startsWith("spotify:track:")) what.put("uris", new JSONArray().put(uri));
+        else what.put("context_uri", uri);
+        HttpURLConnection c = open("https://api.spotify.com/v1/me/player/play?device_id=" + Uri.encode(device), "PUT");
+        c.setRequestProperty("Authorization", "Bearer " + access());
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setDoOutput(true);
+        try (OutputStream out = c.getOutputStream()) {
+            out.write(what.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int status = c.getResponseCode();
+        if (status < 200 || status >= 300) throw new IOException("Spotify answered " + status);
+    }
+
     void next() throws IOException, JSONException {
         call("POST", "next");
     }

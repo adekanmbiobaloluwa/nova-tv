@@ -144,6 +144,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TopBar topBar;
     private NowPlaying music;
     private Welcome welcome;
+    private Updater updater;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -732,6 +733,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override public void freshPicks() {
                 if (movies != null) movies.fresh();
                 Toast.makeText(MainActivity.this, "Looking for new picks", Toast.LENGTH_SHORT).show();
+            }
+            @Override public void update() {
+                if (updater == null) updater = new Updater(MainActivity.this);
+                updater.run();
             }
             @Override public String phoneInfo() {
                 return nova != null ? nova.phoneInfo() : "";

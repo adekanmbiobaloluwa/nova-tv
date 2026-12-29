@@ -198,6 +198,8 @@ final class NovaAi {
                 Intent open = activity.getPackageManager().getLeanbackLaunchIntentForPackage(id);
                 if (apps.containsKey(id) && open != null) handler.postDelayed(() -> activity.startActivity(open), 3000);
                 else answer = "I could not find that app on your TV.";
+            } else if (action.equals("play_music") || action.equals("music_control")) {
+                answer = music(action, plan, answer);
             } else if (action.equals("recommend")) {
                 answer = suggest(plan, answer);
             }
@@ -218,6 +220,45 @@ final class NovaAi {
             handler.postDelayed(hideStage, 3000 + shown.length() * 80L);
         });
         return answer;
+    }
+
+    private String music(String action, JSONObject plan, String reply) {
+        Spotify spotify = new Spotify(activity);
+        if (!spotify.connected()) return "Connect Spotify on your phone page first.";
+        try {
+            if (action.equals("music_control")) {
+                String command = plan.optString("command");
+                if (command.equals("pause")) spotify.pause();
+                else if (command.equals("next")) spotify.next();
+                else if (command.equals("previous")) spotify.previous();
+                else spotify.play();
+                return reply;
+            }
+            String kind = plan.optString("kind");
+            if (!kind.equals("artist") && !kind.equals("playlist")) kind = "track";
+            String[] found = spotify.find(plan.optString("query"), kind);
+            if (found == null) return "I could not find that on Spotify.";
+            String device = spotify.device();
+            if (device == null) {
+                // Spotify has to be running before it can be told to play.
+                Intent open = activity.getPackageManager()
+                        .getLeanbackLaunchIntentForPackage("com.spotify.tv.android");
+                if (open == null) return "Spotify is not on this TV.";
+                handler.post(() -> activity.startActivity(open));
+                for (int tries = 0; device == null && tries < 8; tries++) {
+                    Thread.sleep(1500);
+                    device = spotify.device();
+                }
+                if (device == null) return "Spotify is open now. Ask me again in a moment.";
+            }
+            spotify.start(found[0], device);
+            return "Playing " + found[1] + ".";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "I was interrupted. Ask me again.";
+        } catch (IOException | JSONException e) {
+            return "Spotify could not do that: " + e.getMessage();
+        }
     }
 
     /** Shows the first of the AI's ideas that is really listed on Netflix here. */
@@ -249,9 +290,12 @@ final class NovaAi {
         String rules = "You are Nova, the friendly assistant built into Cozy's TV. Keep replies under 40 words. "
                 + "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. The time is "
                 + new Date() + ". Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
-                + "\"open_app\" | \"recommend\", \"app\": package name from the list, "
+                + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\", \"app\": package name from the list, "
+                + "\"query\": what to search Spotify for, \"kind\": \"track\" | \"artist\" | \"playlist\", "
+                + "\"command\": \"pause\" | \"resume\" | \"next\" | \"previous\", "
                 + "\"titles\": [{\"title\": exact title, \"type\": \"movie\" | \"tv\"}]}. "
-                + "Use open_app to open an app. Use recommend when asked for something to watch, with 6 different "
+                + "Use play_music to play a song, artist or mood (a mood is a playlist), and music_control to "
+                + "pause, resume or skip. Use open_app to open an app. Use recommend when asked for something to watch, with 6 different "
                 + "titles; keep the reply short and do not name a title in it. You can only do these actions; say so "
                 + "for anything else. Installed apps (package: name): " + apps;
         JSONArray contents = new JSONArray();

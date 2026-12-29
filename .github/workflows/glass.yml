@@ -27,4 +27,5 @@ jobs:
           # A fixed "glass" release, never marked latest, so Nova's own download address is unaffected.
           gh release view glass --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create glass --repo "$GITHUB_REPOSITORY" --latest=false --title "Nova Glass trial" --notes "Trial build"
-          gh release upload glass nova-glass.apk --clobber --repo "$GITHUB_REPOSITORY"
+          echo "$GITHUB_RUN_NUMBER" > version.txt
+          gh release upload glass nova-glass.apk version.txt --clobber --repo "$GITHUB_REPOSITORY"
