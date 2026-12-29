@@ -26,7 +26,6 @@ final class NowPlaying {
     private static final long KEEP_MS = 10 * 60 * 1000L;
     private final Activity activity;
     private final MovieShelf movies;
-    private final Consumer<Bitmap> frostSink;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final View background;
     private final LinearLayout panel;
