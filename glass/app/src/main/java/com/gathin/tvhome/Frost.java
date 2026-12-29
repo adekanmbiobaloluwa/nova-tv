@@ -12,8 +12,8 @@ import android.graphics.Paint;
  * pixels is about 56 KB and a few milliseconds of work per wallpaper change.
  */
 final class Frost {
-    static final int WIDTH = 160;
-    static final int HEIGHT = 90;
+    static final int WIDTH = 320;
+    static final int HEIGHT = 180;
 
     private Frost() {
     }
@@ -26,7 +26,7 @@ final class Frost {
             Canvas canvas = new Canvas(small);
             Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
             ColorMatrix saturate = new ColorMatrix();
-            saturate.setSaturation(1.4f);   // blur greys colours out; tvOS's material keeps them vivid
+            saturate.setSaturation(1.7f);   // blur greys colours out; tvOS's material keeps them vivid
             paint.setColorFilter(new ColorMatrixColorFilter(saturate));
             // Centre-crop like the wallpaper's ImageView, so the band shows what is really behind it.
             float scale = Math.max((float) WIDTH / source.getWidth(), (float) HEIGHT / source.getHeight());
@@ -37,8 +37,8 @@ final class Frost {
             small.getPixels(px, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             // Three box passes approximate a Gaussian; radius 3 at 1/12 scale is about a 36 px blur at 1080p.
             for (int pass = 0; pass < 3; pass++) {
-                boxBlur(px, WIDTH, HEIGHT, 4, true);
-                boxBlur(px, WIDTH, HEIGHT, 4, false);
+                boxBlur(px, WIDTH, HEIGHT, 2, true);
+                boxBlur(px, WIDTH, HEIGHT, 2, false);
             }
             small.setPixels(px, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             return small;

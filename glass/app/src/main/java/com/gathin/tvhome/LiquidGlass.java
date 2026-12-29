@@ -34,7 +34,7 @@ final class LiquidGlass {
         this.veilColor = veilColor;
         veil.setColor(veilColor);
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(1.5f * density);
+        rim.setStrokeWidth(2f * density);
     }
 
     /** The blurred wallpaper copy and the size of the screen it stands for; null draws only the tint and the rim. */
@@ -59,6 +59,7 @@ final class LiquidGlass {
         if (bodyShader != null) {
             bodyMatrix.setScale(sx, sy);
             bodyMatrix.postTranslate(-originX, -originY);
+            bodyMatrix.postScale(1.12f, 1.12f, rect.centerX(), rect.centerY());
             bodyShader.setLocalMatrix(bodyMatrix);
             c.drawRoundRect(rect, radius, radius, body);
         }
@@ -69,7 +70,7 @@ final class LiquidGlass {
             // Light from the top left: bright on the top and left edges, faint again at the bottom right, as the
             // specular edge of the tvOS material, kept faint so the surface stays one tone.
             rim.setShader(new LinearGradient(rect.left, rect.top, rect.left + rect.height() * 0.6f + rect.width() * 0.15f,
-                    rect.bottom, new int[]{0x8CFFFFFF, 0x2EFFFFFF, 0x1AFFFFFF, 0x33FFFFFF},
+                    rect.bottom, new int[]{0xE6FFFFFF, 0x59FFFFFF, 0x33FFFFFF, 0x99FFFFFF},
                     new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
         }
         float half = rim.getStrokeWidth() / 2f;
