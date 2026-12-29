@@ -12,9 +12,12 @@ final class RemoteServer {
         String ask(String question);
 
         String spotify(Map<String, String> form);
+
+        String avatar(byte[] picture);
     }
 
     private static final int MAX_BODY = 4096;
+    private static final int MAX_PICTURE = 600000;
     private static final int MAX_WRONG = 10;
     private static final long LOCK_MS = 5 * 60 * 1000L;
 
@@ -59,13 +62,19 @@ final class RemoteServer {
             }
             if (request.startsWith("GET / ")) {
                 send(s, "200 OK", "text/html", PAGE);
-            } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")) && length > 0 && length <= MAX_BODY) {
+            } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")
+                    || request.startsWith("POST /avatar ")) && length > 0
+                    && length <= (request.startsWith("POST /avatar ") ? MAX_PICTURE : MAX_BODY)) {
                 byte[] body = new byte[length];
                 new DataInputStream(in).readFully(body);
                 Map<String, String> form = form(new String(body, StandardCharsets.UTF_8));
                 String problem = check(form.get("code"));
                 String question = form.getOrDefault("q", "").trim();
                 if (problem != null) send(s, "403 Forbidden", "text/plain", problem);
+                else if (request.startsWith("POST /avatar ")) {
+                    byte[] picture = Base64.getDecoder().decode(form.getOrDefault("picture", ""));
+                    send(s, "200 OK", "text/plain", asker.avatar(picture));
+                }
                 else if (request.startsWith("POST /spotify ")) send(s, "200 OK", "text/plain", asker.spotify(form));
                 else if (question.isEmpty()) send(s, "200 OK", "text/plain", "Ask me something.");
                 else send(s, "200 OK", "text/plain", asker.ask(question));
@@ -131,6 +140,9 @@ final class RemoteServer {
             + "<input id=c inputmode=numeric placeholder='Code shown on your TV'>"
             + "<form id=f><input id=q placeholder='Ask Nova, or use the keyboard mic' autocomplete=off>"
             + "<button>Send</button></form><div id=log></div>"
+            + "<details><summary>My picture</summary>"
+            + "<p>Choose your Memoji or a photo.</p><input id=pic type=file accept='image/*'>"
+            + "<p id=pm>No new picture yet.</p></details>"
             + "<details><summary>Connect Spotify</summary>"
             + "<p>In your Spotify developer app, use this Redirect URI: http://127.0.0.1:8765/callback</p>"
             + "<input id=cid placeholder='Spotify Client ID' autocomplete=off><button id=s1>1. Get sign-in link</button>"
@@ -155,5 +167,13 @@ final class RemoteServer {
             + "sm.textContent='Tap the green link.'}else sm.textContent=a})};"
             + "document.getElementById('s2').onclick=function(){sm.textContent='Connecting...';"
             + "sp({address:document.getElementById('back').value}).then(function(a){sm.textContent=a})}"
+            + ";var pm=document.getElementById('pm');document.getElementById('pic').onchange=function(){"
+            + "var f=this.files[0];if(!f)return;var i=new Image();i.onload=function(){"
+            + "var k=document.createElement('canvas');k.width=k.height=256;var m=Math.min(i.width,i.height);"
+            + "k.getContext('2d').drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,256,256);pm.textContent='Sending...';"
+            + "fetch('/avatar',{method:'POST',body:new URLSearchParams({code:c.value.trim(),"
+            + "picture:k.toDataURL('image/png').split(',')[1]})}).then(function(r){return r.text()})"
+            + ".then(function(a){pm.textContent=a}).catch(function(){pm.textContent='I cannot reach the TV.'});"
+            + "URL.revokeObjectURL(i.src)};i.src=URL.createObjectURL(f)}"
             + "</script></body></html>";
 }

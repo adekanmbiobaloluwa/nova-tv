@@ -2,6 +2,7 @@ package com.gathin.tvhome;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.Bitmap;
 import java.util.List;
 import java.util.ArrayList;
 import android.widget.Toast;
@@ -55,7 +56,13 @@ final class TopBar {
         focusable(pill, look);
         TextClock clock = clock(0xFF1E222B);
         pill.addView(clock);
-        pill.addView(face(28), sized(28, 28, 8));
+        View mine = face(28);
+        pill.addView(mine, sized(28, 28, 8));
+        // A new picture from the phone swaps in straight away.
+        Avatar.changed = () -> pill.post(() -> {
+            pill.removeViewAt(pill.getChildCount() - 1);
+            pill.addView(face(28), sized(28, 28, 8));
+        });
         pill.setOnClickListener(v -> controlCenter());
         pill.setOnLongClickListener(v -> {
             actions.talk();
@@ -85,7 +92,16 @@ final class TopBar {
         return clock;
     }
 
-    private TextView face(int size) {
+    private View face(int size) {
+        Bitmap picture = Avatar.load(activity);
+        if (picture != null) {
+            ImageView image = new ImageView(activity);
+            image.setImageBitmap(picture);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(round(size / 2, GradientDrawable.Orientation.TOP_BOTTOM, 0xFFDDE6FF, 0xFFB9C4F0));
+            image.setClipToOutline(true);
+            return image;
+        }
         TextView face = new TextView(activity);
         face.setText("C");
         face.setGravity(Gravity.CENTER);

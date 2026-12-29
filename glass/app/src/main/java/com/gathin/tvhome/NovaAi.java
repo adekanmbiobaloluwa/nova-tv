@@ -69,6 +69,11 @@ final class NovaAi {
                 }
 
                 @Override
+                public String avatar(byte[] picture) {
+                    return Avatar.save(activity, picture);
+                }
+
+                @Override
                 public String spotify(Map<String, String> form) {
                     return form.containsKey("address") ? account.finish(form.get("address"))
                             : account.start(form.getOrDefault("client", "").trim());
