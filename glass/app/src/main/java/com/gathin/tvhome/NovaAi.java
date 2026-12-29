@@ -1,0 +1,244 @@
+package com.gathin.tvhome;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.*;
+import org.json.*;
+
+/** Nova: answers questions from the phone page, opens apps and suggests something to watch. */
+final class NovaAi {
+    private static final int PORT = 8765;
+    private static final String[] MODELS = {"gemini-3.8-flash", "gemini-3.5-flash-lite"};
+
+    private final Activity activity;
+    private final MovieShelf movies;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TextView bubble, address;
+    private final Deque<JSONObject> history = new ArrayDeque<>();
+    private final String code;
+    private volatile boolean inFront;
+
+    private final Runnable hideBubble = new Runnable() {
+        @Override
+        public void run() {
+            bubbleView().setVisibility(View.GONE);
+        }
+    };
+
+    NovaAi(Activity activity, FrameLayout root, MovieShelf movies) {
+        this.activity = activity;
+        this.movies = movies;
+        float d = activity.getResources().getDisplayMetrics().density;
+
+        bubble = new TextView(activity);
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(16);
+        bubble.setMaxWidth((int) (560 * d));
+        bubble.setPadding((int) (22 * d), (int) (14 * d), (int) (22 * d), (int) (14 * d));
+        GradientDrawable glass = new GradientDrawable();
+        glass.setCornerRadius(26 * d);
+        glass.setColor(0xD9141830);
+        glass.setStroke((int) d, 0x99FFFFFF);
+        bubble.setBackground(glass);
+        bubble.setVisibility(View.GONE);
+        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        top.topMargin = (int) (20 * d);
+        root.addView(bubble, top);
+
+        address = new TextView(activity);
+        address.setTextColor(0xCCFFFFFF);
+        address.setTextSize(11);
+        address.setShadowLayer(6f, 0f, 1f, 0xCC000000);
+        FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        low.bottomMargin = (int) (8 * d);
+        root.addView(address, low);
+
+        SharedPreferences prefs = activity.getSharedPreferences("nova", Context.MODE_PRIVATE);
+        String saved = prefs.getString("code", null);
+        if (saved == null) {
+            saved = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
+            prefs.edit().putString("code", saved).apply();
+        }
+        code = saved;
+        try {
+            new RemoteServer(code, this::ask).start(PORT);
+        } catch (IOException e) {
+            address.setText("Nova's phone page could not start");
+        }
+    }
+
+    private View bubbleView() {
+        return bubble;
+    }
+
+    void start() {
+        inFront = true;
+        String ip = localAddress();
+        address.setText(ip == null ? "Connect the TV to Wi-Fi to use Nova on your phone"
+                : "Ask Nova on your phone:  http://" + ip + ":" + PORT + "   code " + code);
+    }
+
+    void stop() {
+        inFront = false;
+    }
+
+    private static String localAddress() {
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback() || !(n.getName().startsWith("wlan") || n.getName().startsWith("eth"))) {
+                    continue;
+                }
+                for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
+                }
+            }
+        } catch (SocketException ignored) {
+        }
+        return null;
+    }
+
+    private Map<String, String> apps() {
+        PackageManager pm = activity.getPackageManager();
+        Map<String, String> map = new LinkedHashMap<>();
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        for (ResolveInfo r : pm.queryIntentActivities(query, 0)) {
+            map.put(r.activityInfo.packageName, r.loadLabel(pm).toString());
+        }
+        return map;
+    }
+
+    /** Called on a server thread; one question at a time. */
+    private synchronized String ask(String question) {
+        if (BuildConfig.GEMINI_KEY.isEmpty()) return "My AI key is missing from this build.";
+        if (!inFront) return "Open Nova Glass on the TV first, then ask me again.";
+        String answer;
+        try {
+            Map<String, String> apps = apps();
+            JSONObject plan = think(question, apps);
+            answer = plan.optString("reply", "Sorry, I have no answer.");
+            String action = plan.optString("action");
+            if (action.equals("open_app")) {
+                String id = plan.optString("app");
+                Intent open = activity.getPackageManager().getLeanbackLaunchIntentForPackage(id);
+                if (apps.containsKey(id) && open != null) handler.postDelayed(() -> activity.startActivity(open), 1500);
+                else answer = "I could not find that app on your TV.";
+            } else if (action.equals("recommend")) {
+                answer = suggest(plan, answer);
+            }
+            remember("user", question);
+            remember("model", answer);
+        } catch (Exception e) {
+            answer = e.getMessage() != null && e.getMessage().contains("429")
+                    ? "I have reached my free limit for now. Try again later."
+                    : "Something went wrong: " + e.getMessage();
+        }
+        final String shown = answer;
+        handler.post(() -> {
+            bubble.setText("Nova: " + shown);
+            bubble.setVisibility(View.VISIBLE);
+            handler.removeCallbacks(hideBubble);
+            handler.postDelayed(hideBubble, 10000);
+        });
+        return answer;
+    }
+
+    /** Shows the first of the AI's ideas that is really listed on Netflix here. */
+    private String suggest(JSONObject plan, String reply) throws IOException, JSONException {
+        JSONArray ideas = plan.optJSONArray("titles");
+        for (int i = 0; ideas != null && i < ideas.length() && i < 6; i++) {
+            JSONObject idea = ideas.getJSONObject(i);
+            String type = idea.optString("type").equals("tv") ? "tv" : "movie";
+            Pick p = Tmdb.lookup(type, idea.optString("title"), "Nova suggests this for you");
+            if (p != null && movies != null) {
+                handler.post(() -> movies.feature(p));
+                return reply + " Try \"" + p.title + "\". It is on your TV screen now.";
+            }
+        }
+        return "I could not confirm any of my ideas on Netflix here. Try asking another way.";
+    }
+
+    private void remember(String role, String text) throws JSONException {
+        history.add(turn(role, text));
+        while (history.size() > 8) history.removeFirst();
+    }
+
+    private static JSONObject turn(String role, String text) throws JSONException {
+        return new JSONObject().put("role", role)
+                .put("parts", new JSONArray().put(new JSONObject().put("text", text)));
+    }
+
+    private JSONObject think(String question, Map<String, String> apps) throws IOException, JSONException {
+        String rules = "You are Nova, the friendly assistant built into Cozy's TV. Keep replies under 40 words. "
+                + "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. The time is "
+                + new Date() + ". Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
+                + "\"open_app\" | \"recommend\", \"app\": package name from the list, "
+                + "\"titles\": [{\"title\": exact title, \"type\": \"movie\" | \"tv\"}]}. "
+                + "Use open_app to open an app. Use recommend when asked for something to watch, with 6 different "
+                + "titles; keep the reply short and do not name a title in it. You can only do these actions; say so "
+                + "for anything else. Installed apps (package: name): " + apps;
+        JSONArray contents = new JSONArray();
+        for (JSONObject past : history) contents.put(past);
+        contents.put(turn("user", question));
+        String body = new JSONObject()
+                .put("systemInstruction", new JSONObject().put("parts",
+                        new JSONArray().put(new JSONObject().put("text", rules))))
+                .put("contents", contents)
+                .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"))
+                .toString();
+        IOException last = null;
+        for (String model : MODELS) {
+            try {
+                return generate(model, body);
+            } catch (IOException e) {
+                last = e; // busy or out of free quota: try the lighter model
+            }
+        }
+        throw last;
+    }
+
+    private JSONObject generate(String model, String body) throws IOException, JSONException {
+        HttpURLConnection c = (HttpURLConnection) new URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
+                .openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(30000);
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY);
+        try {
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            int status = c.getResponseCode();
+            if (status != 200) throw new IOException("the AI service answered " + status);
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) all.write(buf, 0, n);
+            }
+            JSONArray parts = new JSONObject(all.toString("UTF-8")).getJSONArray("candidates")
+                    .getJSONObject(0).getJSONObject("content").getJSONArray("parts");
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) text.append(parts.getJSONObject(i).optString("text"));
+            return new JSONObject(text.toString().trim());
+        } finally {
+            c.disconnect();
+        }
+    }
+}

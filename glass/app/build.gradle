@@ -22,6 +22,7 @@ android {
     compileSdk 34
 
     defaultConfig {
+        buildConfigField 'String', 'GEMINI_KEY', "\"${System.getenv('GEMINI_KEY')?.trim() ?: ''}\""
         buildConfigField 'String', 'TMDB_TOKEN', "\"${System.getenv('TMDB_TOKEN')?.trim() ?: ''}\""
         // Opt-in identity for firmware with a package-name HOME allowlist; see docs/devices/xiaomi-mitv-aetp0-dofus.md.
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.cozy.novaglass')

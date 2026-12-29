@@ -72,6 +72,14 @@ class Tmdb {
     return false;
   }
 
+  /** The title as a pick if it is listed on Netflix here, otherwise null. */
+  static Pick lookup(String type, String words, String why) throws IOException, JSONException {
+    if (words.isEmpty()) return null;
+    JSONObject o = find(type, words);
+    if (o == null || !onNetflix(type, o.getInt("id"))) return null;
+    return pick(type, o, why);
+  }
+
   private static Pick pick(String type, JSONObject o, String why) {
     String backdrop = o.isNull("backdrop_path") ? "" : o.optString("backdrop_path");
     if (backdrop.isEmpty()) return null;

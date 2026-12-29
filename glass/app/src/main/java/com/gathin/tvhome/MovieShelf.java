@@ -43,12 +43,13 @@ final class MovieShelf {
     private Pick shown;
     private int index, request;
     private boolean loading, running, covered;
+    private long holdUntil;
 
     private final Runnable rotate = new Runnable() {
         @Override
         public void run() {
             // Stay on a title while its buttons are selected or the app grid is open.
-            if (!panel.hasFocus() && !covered) {
+            if (!panel.hasFocus() && !covered && System.currentTimeMillis() > holdUntil) {
                 index++;
                 show();
             }
@@ -114,6 +115,15 @@ final class MovieShelf {
         handler.postDelayed(rotate, ROTATE_MS);
         show();
         if (picks.isEmpty() || System.currentTimeMillis() - prefs().getLong("fetched", 0) > REFRESH_MS) refresh();
+    }
+
+    /** Puts Nova's suggestion on screen and leaves it there for a minute. */
+    void feature(Pick p) {
+        picks.removeIf(other -> other.key().equals(p.key()));
+        index = Math.min(picks.size(), Math.max(0, Math.floorMod(index, picks.size() + 1)));
+        picks.add(index, p);
+        holdUntil = System.currentTimeMillis() + 60000;
+        show();
     }
 
     void stop() {

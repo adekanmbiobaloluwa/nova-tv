@@ -140,6 +140,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean dockAlone;
     private boolean gridAtRest = true;
     private MovieShelf movies;
+    private NovaAi nova;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -564,6 +565,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     grid.invalidate();
                 };
                 movies = new MovieShelf(this, root, wallpaperPlayer.layers(), applyFrost);
+                nova = new NovaAi(this, root, movies);
                 // Wallpapers only colour the glass until the first movie picture arrives.
                 wallpaperPlayer.setFrostListener(blurred -> {
                     if (!movies.hasArt()) applyFrost.accept(blurred);
@@ -827,6 +829,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         if (movies != null) {
             movies.start();
+            nova.start();
             // The movie title takes the place of the large app name.
             heroName.setVisibility(View.GONE);
         }
@@ -982,6 +985,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         if (movies != null) movies.stop();
+        if (nova != null) nova.stop();
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();

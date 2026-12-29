@@ -1,0 +1,141 @@
+package com.gathin.tvhome;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** A tiny web server on the home network for the phone page. Plain Java, so it can be tested off the TV. */
+final class RemoteServer {
+    interface Asker {
+        String ask(String question);
+    }
+
+    private static final int MAX_BODY = 4096;
+    private static final int MAX_WRONG = 10;
+    private static final long LOCK_MS = 5 * 60 * 1000L;
+
+    private final String code;
+    private final Asker asker;
+    private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    private ServerSocket socket;
+    private int wrong;
+    private long lockedUntil;
+
+    RemoteServer(String code, Asker asker) {
+        this.code = code;
+        this.asker = asker;
+    }
+
+    void start(int port) throws IOException {
+        socket = new ServerSocket(port);
+        Thread accept = new Thread(() -> {
+            while (!socket.isClosed()) {
+                try {
+                    Socket client = socket.accept();
+                    workers.execute(() -> serve(client));
+                } catch (IOException e) {
+                    return;
+                }
+            }
+        }, "nova-remote");
+        accept.setDaemon(true);
+        accept.start();
+    }
+
+    private void serve(Socket client) {
+        try (Socket s = client) {
+            s.setSoTimeout(10000);
+            InputStream in = new BufferedInputStream(s.getInputStream());
+            String request = line(in);
+            int length = 0;
+            for (String h; !(h = line(in)).isEmpty(); ) {
+                if (h.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
+                    length = Integer.parseInt(h.substring(15).trim());
+                }
+            }
+            if (request.startsWith("GET / ")) {
+                send(s, "200 OK", "text/html", PAGE);
+            } else if (request.startsWith("POST /ask ") && length > 0 && length <= MAX_BODY) {
+                byte[] body = new byte[length];
+                new DataInputStream(in).readFully(body);
+                Map<String, String> form = form(new String(body, StandardCharsets.UTF_8));
+                String problem = check(form.get("code"));
+                String question = form.getOrDefault("q", "").trim();
+                if (problem != null) send(s, "403 Forbidden", "text/plain", problem);
+                else if (question.isEmpty()) send(s, "200 OK", "text/plain", "Ask me something.");
+                else send(s, "200 OK", "text/plain", asker.ask(question));
+            } else {
+                send(s, "404 Not Found", "text/plain", "Not found");
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // A broken request only ends its own connection.
+        }
+    }
+
+    private synchronized String check(String given) {
+        long now = System.currentTimeMillis();
+        if (now < lockedUntil) return "Too many wrong codes. Wait five minutes.";
+        if (code.equals(given)) {
+            wrong = 0;
+            return null;
+        }
+        if (++wrong >= MAX_WRONG) {
+            wrong = 0;
+            lockedUntil = now + LOCK_MS;
+        }
+        return "Wrong code. Check the code on your TV.";
+    }
+
+    private static String line(InputStream in) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (int c; (c = in.read()) != -1 && c != '\n'; ) {
+            if (c != '\r') b.append((char) c);
+            if (b.length() > 2000) throw new IOException("line too long");
+        }
+        return b.toString();
+    }
+
+    private static Map<String, String> form(String body) throws UnsupportedEncodingException {
+        Map<String, String> map = new HashMap<>();
+        for (String pair : body.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) map.put(pair.substring(0, eq), URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
+        }
+        return map;
+    }
+
+    private static void send(Socket s, String status, String type, String text) throws IOException {
+        byte[] body = text.getBytes(StandardCharsets.UTF_8);
+        OutputStream out = s.getOutputStream();
+        out.write(("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "; charset=utf-8\r\nContent-Length: "
+                + body.length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
+                .getBytes(StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
+    }
+
+    private static final String PAGE = "<!doctype html><html><head><meta charset=utf-8>"
+            + "<meta name=viewport content='width=device-width,initial-scale=1'><title>Nova</title><style>"
+            + "body{margin:0;min-height:100vh;background:linear-gradient(160deg,#1b2a5e,#3b1f5c 60%,#0b0b18);"
+            + "color:#fff;font:17px -apple-system,sans-serif;padding:20px;box-sizing:border-box}"
+            + "h1{letter-spacing:.3em;font-size:22px}input,button{font:inherit;box-sizing:border-box;width:100%;"
+            + "border-radius:22px;border:1px solid #ffffff55;background:#ffffff22;color:#fff;padding:14px 18px;"
+            + "margin-bottom:10px}button{background:#fff;color:#111;font-weight:600}"
+            + "p{background:#ffffff1a;border-radius:18px;padding:12px 16px}p.me{background:#ffffff38;margin-left:40px}"
+            + "</style></head><body><h1>NOVA</h1>"
+            + "<input id=c inputmode=numeric placeholder='Code shown on your TV'>"
+            + "<form id=f><input id=q placeholder='Ask Nova, or use the keyboard mic' autocomplete=off>"
+            + "<button>Send</button></form><div id=log></div><script>"
+            + "var c=document.getElementById('c'),q=document.getElementById('q'),log=document.getElementById('log');"
+            + "try{c.value=localStorage.novaCode||''}catch(e){}"
+            + "function add(t,m){var p=document.createElement('p');p.textContent=t;if(m)p.className='me';"
+            + "log.prepend(p);return p}"
+            + "document.getElementById('f').onsubmit=function(e){e.preventDefault();var t=q.value.trim();if(!t)return;"
+            + "try{localStorage.novaCode=c.value}catch(x){}add(t,true);var w=add('Thinking...');q.value='';"
+            + "fetch('/ask',{method:'POST',body:new URLSearchParams({code:c.value.trim(),q:t})})"
+            + ".then(function(r){return r.text()}).then(function(a){w.textContent=a})"
+            + ".catch(function(){w.textContent='I cannot reach the TV. Is Nova Glass open, on the same Wi-Fi?'})}"
+            + "</script></body></html>";
+}
