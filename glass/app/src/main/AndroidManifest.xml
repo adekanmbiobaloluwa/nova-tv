@@ -103,17 +103,6 @@
 
         <!-- The power menu behind Home's power button. Opt-in: POWER_MENU_SERVICE=1 build-and-install.sh. -->
 
-        <!-- Lets the music screen read the song and cover, once notification access is given. -->
-        <service
-            android:name=".NowPlayingService"
-            android:label="Nova Glass now playing"
-            android:exported="true"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <!-- The same clock, started by Home itself after home_idle_clock_minutes without input. -->
         <activity
             android:name=".ClockActivity"

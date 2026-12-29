@@ -85,6 +85,11 @@ final class NovaAi {
         stage.bringToFront();
     }
 
+    /** Listening or talking. */
+    boolean isBusy() {
+        return isOpen() || voice.isSpeaking();
+    }
+
     boolean isOpen() {
         return stage.getVisibility() == View.VISIBLE;
     }

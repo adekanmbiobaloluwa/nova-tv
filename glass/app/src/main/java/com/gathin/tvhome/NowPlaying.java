@@ -1,20 +1,9 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
-import android.content.ComponentName;
-import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Outline;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
-import android.media.MediaMetadata;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -22,39 +11,29 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.Arrays;
-import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 /**
- * The music screen: takes the movie picks' place while a music app is playing. With notification access it
- * shows the cover and song; without it, only the buttons, which work through the remote's media keys.
+ * The music screen: takes the movie picks' place while something is playing. This TV will not install an app
+ * that asks to read song details, so it offers the buttons only, sent as the remote's media keys.
  */
 final class NowPlaying {
     private static final long CHECK_MS = 1500;
     /** Paused music stays on screen this long. */
     private static final long KEEP_MS = 10 * 60 * 1000L;
-    private static final List<String> MUSIC = Arrays.asList("com.spotify.tv.android", "com.spotify.music",
-            "com.google.android.youtube.tvmusic", "com.google.android.apps.youtube.music",
-            "com.amazon.music.tv", "com.amazon.music", "com.apple.android.music", "deezer.android.tv",
-            "com.aspiro.tidal", "com.audiomack", "com.afmobi.boomplayer", "tunein.player");
-
     private final Activity activity;
     private final MovieShelf movies;
     private final Consumer<Bitmap> frostSink;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ImageView background, cover;
+    private final View background;
     private final LinearLayout panel;
-    private final TextView label, title, artist, play, access;
-    private MediaController current;
-    private Bitmap shownArt;
+    private final TextView play;
+    private final BooleanSupplier novaBusy;
     private boolean showing;
-    private long lastPlaying;
+    private long pausedAt;
     private int soundChecks;
 
     private final Runnable check = new Runnable() {
@@ -65,15 +44,14 @@ final class NowPlaying {
         }
     };
 
-    NowPlaying(Activity activity, FrameLayout root, int backIndex, MovieShelf movies, Consumer<Bitmap> frostSink) {
+    NowPlaying(Activity activity, FrameLayout root, int backIndex, MovieShelf movies, BooleanSupplier novaBusy) {
         this.activity = activity;
         this.movies = movies;
-        this.frostSink = frostSink;
+        this.novaBusy = novaBusy;
 
-        background = new ImageView(activity);
-        background.setScaleType(ImageView.ScaleType.FIT_XY);
-        background.setBackgroundColor(0xFF141428);
-        background.setForeground(new ColorDrawable(0x66000000));
+        background = new View(activity);
+        background.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF2B2F77, 0xFF6B2C7E, 0xFF12121F}));
         background.setVisibility(View.GONE);
         root.addView(background, backIndex, new FrameLayout.LayoutParams(-1, -1));
 
@@ -82,30 +60,16 @@ final class NowPlaying {
         panel.setClipChildren(false);
         panel.setVisibility(View.GONE);
 
-        cover = new ImageView(activity);
-        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackgroundColor(0x33FFFFFF);
-        cover.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(18));
-            }
-        });
-        cover.setClipToOutline(true);
-        panel.addView(cover, new LinearLayout.LayoutParams(dp(180), dp(180)));
-
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(24), 0, 0, 0);
         words.setClipChildren(false);
-        label = text(12);
+        TextView label = text(12);
         label.setAlpha(.7f);
-        title = text(30);
-        artist = text(17);
-        artist.setAlpha(.85f);
+        label.setText("NOW PLAYING");
+        TextView title = text(30);
+        title.setText("Music is playing");
         words.addView(label);
         words.addView(title);
-        words.addView(artist);
         LinearLayout buttons = new LinearLayout(activity);
         buttons.setPadding(0, dp(14), 0, 0);
         buttons.setClipChildren(false);
@@ -113,8 +77,6 @@ final class NowPlaying {
         play = button("Pause", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
         buttons.addView(play);
         buttons.addView(button("Next", v -> key(KeyEvent.KEYCODE_MEDIA_NEXT)));
-        access = button("Show song and cover", v -> askAccess());
-        buttons.addView(access);
         words.addView(buttons);
         panel.addView(words, new LinearLayout.LayoutParams(dp(520), -2));
 
@@ -161,104 +123,31 @@ final class NowPlaying {
         return false;
     }
 
-    /** The music app's session, or null. Throws when notification access has not been given. */
-    private MediaController session() {
-        MediaSessionManager manager = (MediaSessionManager) activity.getSystemService(Activity.MEDIA_SESSION_SERVICE);
-        MediaController paused = null;
-        for (MediaController c : manager.getActiveSessions(new ComponentName(activity, NowPlayingService.class))) {
-            if (!isMusic(c.getPackageName()) || c.getMetadata() == null) continue;
-            if (isPlaying(c)) return c;
-            if (paused == null) paused = c;
-        }
-        return paused;
-    }
-
-    private static boolean isPlaying(MediaController c) {
-        PlaybackState state = c.getPlaybackState();
-        return state != null && (state.getState() == PlaybackState.STATE_PLAYING
-                || state.getState() == PlaybackState.STATE_BUFFERING);
-    }
-
-    private boolean isMusic(String id) {
-        if (MUSIC.contains(id)) return true;
-        try {
-            return activity.getPackageManager().getApplicationInfo(id, 0).category == ApplicationInfo.CATEGORY_AUDIO;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
-    }
-
     private void update() {
-        boolean allowed = true;
-        current = null;
-        try {
-            current = session();
-        } catch (SecurityException e) {
-            allowed = false;
-        }
         AudioManager audio = (AudioManager) activity.getSystemService(Activity.AUDIO_SERVICE);
-        boolean playing;
-        if (allowed) {
-            playing = current != null && isPlaying(current);
-        } else {
-            // Without access all we know is that something is making sound; two checks in a row skips clicks.
-            soundChecks = audio.isMusicActive() ? soundChecks + 1 : 0;
-            playing = soundChecks >= 2;
-        }
+        // Nova's own voice is sound too, so ignore it. Two checks in a row skips short clicks.
+        soundChecks = audio.isMusicActive() && !novaBusy.getAsBoolean() ? soundChecks + 1 : 0;
+        boolean playing = soundChecks >= 2;
         long now = SystemClock.elapsedRealtime();
-        if (playing) lastPlaying = now;
-        boolean recent = lastPlaying > 0 && now - lastPlaying < KEEP_MS;
-        if (!(playing || recent && (!allowed || current != null))) {
+        if (playing) pausedAt = 0;
+        // Stays up after the Pause button, so there is something to press Play on.
+        if (!playing && !(showing && pausedAt > 0 && now - pausedAt < KEEP_MS)) {
             hide();
             return;
         }
         play.setText(playing ? "Pause" : "Play");
-        access.setVisibility(allowed ? View.GONE : View.VISIBLE);
-        Bitmap art = null;
-        if (current != null) {
-            MediaMetadata data = current.getMetadata();
-            label.setText("NOW PLAYING  •  " + appName(current.getPackageName()));
-            title.setText(data.getText(MediaMetadata.METADATA_KEY_TITLE));
-            artist.setText(data.getText(MediaMetadata.METADATA_KEY_ARTIST));
-            art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-            if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
-            if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        } else {
-            label.setText("NOW PLAYING");
-            title.setText("Music is playing");
-            artist.setText("");
-        }
-        boolean first = !showing;
-        if (first) {
+        if (!showing) {
             showing = true;
             movies.setAway(true);
-            background.setVisibility(View.VISIBLE);
             panel.setVisibility(panel.getAlpha() > 0.05f ? View.VISIBLE : View.INVISIBLE);
-        }
-        // Each read gives a new copy of the cover, so compare the pictures and not the objects.
-        if (first || (art == null ? shownArt != null : !art.sameAs(shownArt))) {
-            shownArt = art;
-            cover.setImageBitmap(art);
-            cover.setVisibility(art == null ? View.GONE : View.VISIBLE);
-            Bitmap frost = art == null ? null : Frost.of(art);
-            background.setImageBitmap(frost);
-            if (frost != null) frostSink.accept(frost);
-        }
-    }
-
-    private String appName(String id) {
-        PackageManager pm = activity.getPackageManager();
-        try {
-            return pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString();
-        } catch (PackageManager.NameNotFoundException e) {
-            return "";
+            background.setVisibility(View.VISIBLE);
         }
     }
 
     private void hide() {
         if (!showing) return;
         showing = false;
-        shownArt = null;
+        pausedAt = 0;
         background.setVisibility(View.GONE);
         panel.setVisibility(View.GONE);
         movies.setAway(false);
@@ -271,16 +160,8 @@ final class NowPlaying {
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             boolean pausing = "Pause".contentEquals(play.getText());
             play.setText(pausing ? "Play" : "Pause");
-            if (pausing) lastPlaying = SystemClock.elapsedRealtime();
-        }
-    }
-
-    private void askAccess() {
-        try {
-            activity.startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (RuntimeException e) {
-            title.setText("This TV hides that setting");
+            pausedAt = pausing ? SystemClock.elapsedRealtime() : 0;
+            soundChecks = 0;
         }
     }
 

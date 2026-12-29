@@ -569,7 +569,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 };
                 movies = new MovieShelf(this, root, wallpaperPlayer.layers(), applyFrost);
                 // Just above the movie picture, so the dock stays in front of it.
-                music = new NowPlaying(this, root, wallpaperPlayer.layers() + 1, movies, applyFrost);
+                music = new NowPlaying(this, root, wallpaperPlayer.layers() + 1, movies,
+                        () -> nova != null && nova.isBusy());
                 nova = new NovaAi(this, root, movies);
                 // Wallpapers only colour the glass until the first movie picture arrives.
                 wallpaperPlayer.setFrostListener(blurred -> {

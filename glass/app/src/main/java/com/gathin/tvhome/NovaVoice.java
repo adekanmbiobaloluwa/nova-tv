@@ -35,6 +35,10 @@ final class NovaVoice {
         if (speechReady) speech.speak(words, TextToSpeech.QUEUE_FLUSH, null, "nova");
     }
 
+    boolean isSpeaking() {
+        return speechReady && speech.isSpeaking();
+    }
+
     void quiet() {
         if (speechReady) speech.stop();
     }
