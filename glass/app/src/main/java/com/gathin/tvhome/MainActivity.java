@@ -143,6 +143,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private NovaAi nova;
     private TopBar topBar;
     private NowPlaying music;
+    private Welcome welcome;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -872,6 +873,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (movies != null) {
             movies.start();
             music.start();
+            if (Welcome.due()) {
+                welcome = new Welcome(this);
+                welcome.play(root);
+            }
             nova.start();
             // The movie title takes the place of the large app name.
             heroName.setVisibility(View.GONE);
@@ -1034,6 +1039,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onPause();
         if (movies != null) movies.stop();
         if (music != null) music.stop();
+        if (welcome != null) welcome.skip();
+        Welcome.leaving();
         if (nova != null) nova.stop();
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
@@ -1161,6 +1168,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int k = event.getKeyCode();
             if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT
                     || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) lastDpad = k;
+        }
+        if (welcome != null && welcome.isUp()) {
+            // Any button ends the greeting and does nothing else.
+            if (event.getAction() == KeyEvent.ACTION_UP) welcome.skip();
+            return true;
         }
         if (handleSettingsKey(event)) return true;
         if (novaKeys(event)) return true;
