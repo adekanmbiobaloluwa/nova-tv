@@ -8,10 +8,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+import android.widget.Toast;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +26,6 @@ final class NovaAi {
     private final Activity activity;
     private final MovieShelf movies;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView address;
     private final Deque<JSONObject> history = new ArrayDeque<>();
     private final String code;
     private volatile boolean inFront;
@@ -45,14 +43,6 @@ final class NovaAi {
         root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         voice = new NovaVoice(activity, stage, this::heard);
 
-        address = new TextView(activity);
-        address.setTextColor(0xCCFFFFFF);
-        address.setTextSize(11);
-        address.setShadowLayer(6f, 0f, 1f, 0xCC000000);
-        FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        low.bottomMargin = (int) (8 * d);
-        root.addView(address, low);
-
         SharedPreferences prefs = activity.getSharedPreferences("nova", Context.MODE_PRIVATE);
         String saved = prefs.getString("code", null);
         if (saved == null) {
@@ -69,6 +59,11 @@ final class NovaAi {
                 }
 
                 @Override
+                public String key(String key) {
+                    return saveKey(key);
+                }
+
+                @Override
                 public String avatar(byte[] picture) {
                     return Avatar.save(activity, picture);
                 }
@@ -80,7 +75,7 @@ final class NovaAi {
                 }
             }).start(PORT);
         } catch (IOException e) {
-            address.setText("Nova's phone page could not start");
+            Toast.makeText(activity, "Nova's phone page could not start", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -120,9 +115,6 @@ final class NovaAi {
 
     void start() {
         inFront = true;
-        String ip = localAddress();
-        address.setText(ip == null ? "Connect the TV to Wi-Fi to use Nova on your phone"
-                : "Ask Nova on your phone:  http://" + ip + ":" + PORT + "   code " + code);
     }
 
     void stop() {
@@ -156,9 +148,39 @@ final class NovaAi {
         return map;
     }
 
+    private String aiKey() {
+        return activity.getSharedPreferences("nova", Context.MODE_PRIVATE).getString("gemini", "");
+    }
+
+    /** Keeps the key only if the AI service accepts it. */
+    private String saveKey(String key) {
+        if (!key.matches("[\\w.\\-]{20,200}")) return "That does not look like a key.";
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models").openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            c.setRequestProperty("x-goog-api-key", key);
+            int status = c.getResponseCode();
+            c.disconnect();
+            if (status != 200) return "Google did not accept that key (" + status + ").";
+        } catch (IOException e) {
+            return "The TV could not check the key. Is it online?";
+        }
+        activity.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putString("gemini", key).apply();
+        return "Saved. Nova is ready.";
+    }
+
+    /** What to type on the phone, shown in Control Center. */
+    String phoneInfo() {
+        String ip = localAddress();
+        return ip == null ? "Connect the TV to Wi-Fi to use your phone"
+                : "On your phone:  http://" + ip + ":" + PORT + "\nCode  " + code;
+    }
+
     /** Called on a server thread; one question at a time. */
     private synchronized String ask(String question) {
-        if (BuildConfig.GEMINI_KEY.isEmpty()) return "My AI key is missing from this build.";
+        if (aiKey().isEmpty()) return "I need my AI key. Open AI key on this page and paste it.";
         if (!inFront) return "Open Nova Glass on the TV first, then ask me again.";
         handler.post(() -> {
             handler.removeCallbacks(hideStage);
@@ -260,7 +282,7 @@ final class NovaAi {
         c.setReadTimeout(30000);
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY);
+        c.setRequestProperty("x-goog-api-key", aiKey());
         try {
             try (OutputStream out = c.getOutputStream()) {
                 out.write(body.getBytes(StandardCharsets.UTF_8));

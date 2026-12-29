@@ -14,6 +14,8 @@ final class RemoteServer {
         String spotify(Map<String, String> form);
 
         String avatar(byte[] picture);
+
+        String key(String key);
     }
 
     private static final int MAX_BODY = 4096;
@@ -63,7 +65,7 @@ final class RemoteServer {
             if (request.startsWith("GET / ")) {
                 send(s, "200 OK", "text/html", PAGE);
             } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")
-                    || request.startsWith("POST /avatar ")) && length > 0
+                    || request.startsWith("POST /avatar ") || request.startsWith("POST /key ")) && length > 0
                     && length <= (request.startsWith("POST /avatar ") ? MAX_PICTURE : MAX_BODY)) {
                 byte[] body = new byte[length];
                 new DataInputStream(in).readFully(body);
@@ -74,6 +76,9 @@ final class RemoteServer {
                 else if (request.startsWith("POST /avatar ")) {
                     byte[] picture = Base64.getDecoder().decode(form.getOrDefault("picture", ""));
                     send(s, "200 OK", "text/plain", asker.avatar(picture));
+                }
+                else if (request.startsWith("POST /key ")) {
+                    send(s, "200 OK", "text/plain", asker.key(form.getOrDefault("key", "").trim()));
                 }
                 else if (request.startsWith("POST /spotify ")) send(s, "200 OK", "text/plain", asker.spotify(form));
                 else if (question.isEmpty()) send(s, "200 OK", "text/plain", "Ask me something.");
@@ -140,6 +145,9 @@ final class RemoteServer {
             + "<input id=c inputmode=numeric placeholder='Code shown on your TV'>"
             + "<form id=f><input id=q placeholder='Ask Nova, or use the keyboard mic' autocomplete=off>"
             + "<button>Send</button></form><div id=log></div>"
+            + "<details><summary>AI key</summary><p>Paste your Gemini key once. It is saved on your TV only.</p>"
+            + "<input id=k type=password placeholder='Gemini key' autocomplete=off><button id=ks>Save key</button>"
+            + "<p id=km>Not saved from this phone yet.</p></details>"
             + "<details><summary>My picture</summary>"
             + "<p>Choose your Memoji or a photo.</p><input id=pic type=file accept='image/*'>"
             + "<p id=pm>No new picture yet.</p></details>"
@@ -175,5 +183,10 @@ final class RemoteServer {
             + "picture:k.toDataURL('image/png').split(',')[1]})}).then(function(r){return r.text()})"
             + ".then(function(a){pm.textContent=a}).catch(function(){pm.textContent='I cannot reach the TV.'});"
             + "URL.revokeObjectURL(i.src)};i.src=URL.createObjectURL(f)}"
+            + ";var km=document.getElementById('km'),k=document.getElementById('k');"
+            + "document.getElementById('ks').onclick=function(){km.textContent='Checking...';"
+            + "fetch('/key',{method:'POST',body:new URLSearchParams({code:c.value.trim(),key:k.value.trim()})})"
+            + ".then(function(r){return r.text()}).then(function(a){km.textContent=a;k.value=''})"
+            + ".catch(function(){km.textContent='I cannot reach the TV.'})}"
             + "</script></body></html>";
 }

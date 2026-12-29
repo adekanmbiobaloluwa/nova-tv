@@ -36,6 +36,7 @@ final class TopBar {
         void homeOptions();
         void nextPick();
         void freshPicks();
+        String phoneInfo();
     }
 
     private final Activity activity;
@@ -144,6 +145,16 @@ final class TopBar {
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
         under.topMargin = dp(8);
         column.addView(grid, under);
+
+        TextView phone = new TextView(activity);
+        phone.setText(actions.phoneInfo());
+        phone.setTextColor(Color.WHITE);
+        phone.setTextSize(12);
+        phone.setPadding(dp(16), dp(10), dp(16), dp(10));
+        phone.setBackground(round(18, GradientDrawable.Orientation.TOP_BOTTOM, 0xEB353B4A, 0xEB2A2F3D));
+        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-2, -2);
+        below.topMargin = dp(8);
+        column.addView(phone, below);
 
         FrameLayout holder = new FrameLayout(activity);
         holder.setClipChildren(false);

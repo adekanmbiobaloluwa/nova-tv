@@ -733,6 +733,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (movies != null) movies.fresh();
                 Toast.makeText(MainActivity.this, "Looking for new picks", Toast.LENGTH_SHORT).show();
             }
+            @Override public String phoneInfo() {
+                return nova != null ? nova.phoneInfo() : "";
+            }
             @Override public void talk() {
                 if (nova != null) nova.talk();
             }
