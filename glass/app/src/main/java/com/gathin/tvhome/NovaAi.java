@@ -29,6 +29,7 @@ final class NovaAi {
     private final Deque<JSONObject> history = new ArrayDeque<>();
     private final String code;
     private volatile boolean inFront;
+    private android.app.Dialog buildMap;
 
     private final NovaStage stage;
     private final NovaVoice voice;
@@ -128,6 +129,7 @@ final class NovaAi {
 
     void stop() {
         inFront = false;
+        if (buildMap != null) buildMap.dismiss();
         voice.stopListening();
         stage.hide(); // the voice keeps talking while an app Nova opened comes up
     }
@@ -219,6 +221,10 @@ final class NovaAi {
                 else answer = "I could not find that app on your TV.";
             } else if (action.equals("play_music") || action.equals("music_control")) {
                 answer = music(action, plan, answer);
+            } else if (action.equals("show_build")) {
+                handler.post(() -> {
+                    if (inFront) buildMap = BuildMap.show(activity);
+                });
             } else if (action.equals("recommend")) {
                 answer = suggest(plan, answer);
             }
@@ -309,10 +315,11 @@ final class NovaAi {
         String rules = "You are Nova, the friendly assistant built into Cozy's TV. Keep replies under 40 words. "
                 + "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. The time is "
                 + new Date() + ". Weather now: " + Living.forecast(activity) + " Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
-                + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\", \"app\": package name from the list, "
+                + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\" | \"show_build\", \"app\": package name from the list, "
                 + "\"query\": what to search Spotify for, \"kind\": \"track\" | \"artist\" | \"playlist\", "
                 + "\"command\": \"pause\" | \"resume\" | \"next\" | \"previous\", "
                 + "\"titles\": [{\"title\": exact title, \"type\": \"movie\" | \"tv\"}]}. "
+                + "Use show_build when asked to draw or show your build or how you are made. "
                 + "Use play_music to play a song, artist or mood (a mood is a playlist), and music_control to "
                 + "pause, resume or skip. Use open_app to open an app. Use recommend when asked for something to watch, with 6 different "
                 + "titles; keep the reply short and do not name a title in it. You can only do these actions; say so "
