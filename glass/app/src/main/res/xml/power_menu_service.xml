@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No events and no keys. Window content is what lets it press Restart on the system power menu, which a remote
+     cannot; PowerMenuService looks only right after Restart was chosen on Home. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:packageNames="com.android.systemui"
+    android:description="@string/power_menu_description" />
