@@ -69,7 +69,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     /** Liquid Glass band from now on, over this blurred wallpaper copy (null keeps only its tint and rim). */
     void setLiquid(Bitmap blurred, int screenWidth, int screenHeight) {
-        if (liquid == null) liquid = new LiquidGlass(density, 0x0FFFFFFF);
+        if (liquid == null) liquid = new LiquidGlass(density, 0x1FFFFFFF);
         liquid.setFrost(blurred, screenWidth, screenHeight);
     }
 

@@ -37,8 +37,8 @@ final class Frost {
             small.getPixels(px, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             // Three box passes approximate a Gaussian; radius 3 at 1/12 scale is about a 36 px blur at 1080p.
             for (int pass = 0; pass < 3; pass++) {
-                boxBlur(px, WIDTH, HEIGHT, 3, true);
-                boxBlur(px, WIDTH, HEIGHT, 3, false);
+                boxBlur(px, WIDTH, HEIGHT, 4, true);
+                boxBlur(px, WIDTH, HEIGHT, 4, false);
             }
             small.setPixels(px, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             return small;

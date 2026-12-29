@@ -19,7 +19,7 @@ final class GlassPillDrawable extends Drawable {
 
     GlassPillDrawable(View host, float density) {
         this.host = host;
-        glass = new LiquidGlass(density, 0x33FFFFFF);
+        glass = new LiquidGlass(density, 0x24FFFFFF);
         radius = 21f * density;
     }
 

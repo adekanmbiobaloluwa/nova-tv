@@ -537,7 +537,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 DisplayMetrics screen = getResources().getDisplayMetrics();
                 GlassPillDrawable[] pills = glassPills();
                 dock.setLiquid(null, screen.widthPixels, screen.heightPixels);
+                android.widget.ImageView drawerGlass = new android.widget.ImageView(this);
+                drawerGlass.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+                drawerGlass.setForeground(new android.graphics.drawable.ColorDrawable(0x26101830));
+                drawerGlass.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                drawerGlass.setAlpha(0f);
+                ViewGroup page = (ViewGroup) ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+                page.addView(drawerGlass, wallpaperPlayer.layers(), new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                    @Override
+                    public void onScrolled(@NonNull RecyclerView list, int dx, int dy) {
+                        float down = list.computeVerticalScrollOffset() / (screen.heightPixels * 0.25f);
+                        drawerGlass.setAlpha(Math.max(0f, Math.min(1f, down)));
+                    }
+                });
                 wallpaperPlayer.setFrostListener(blurred -> {
+                    drawerGlass.setImageBitmap(blurred);
                     dock.setLiquid(blurred, screen.widthPixels, screen.heightPixels);
                     for (GlassPillDrawable pill : pills) pill.setFrost(blurred, screen.widthPixels, screen.heightPixels);
                     grid.invalidate();
