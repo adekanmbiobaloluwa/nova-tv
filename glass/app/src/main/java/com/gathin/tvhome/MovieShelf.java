@@ -105,6 +105,10 @@ final class MovieShelf {
         readCache();
     }
 
+    boolean hasFocus() {
+        return panel.hasFocus();
+    }
+
     boolean hasArt() {
         return shown != null;
     }

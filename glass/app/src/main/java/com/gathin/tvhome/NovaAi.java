@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -29,37 +27,23 @@ final class NovaAi {
     private final Activity activity;
     private final MovieShelf movies;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView bubble, address;
+    private final TextView address;
     private final Deque<JSONObject> history = new ArrayDeque<>();
     private final String code;
     private volatile boolean inFront;
 
-    private final Runnable hideBubble = new Runnable() {
-        @Override
-        public void run() {
-            bubbleView().setVisibility(View.GONE);
-        }
-    };
+    private final NovaStage stage;
+    private final NovaVoice voice;
+    private final Runnable hideStage = this::dismiss;
 
     NovaAi(Activity activity, FrameLayout root, MovieShelf movies) {
         this.activity = activity;
         this.movies = movies;
         float d = activity.getResources().getDisplayMetrics().density;
 
-        bubble = new TextView(activity);
-        bubble.setTextColor(Color.WHITE);
-        bubble.setTextSize(16);
-        bubble.setMaxWidth((int) (560 * d));
-        bubble.setPadding((int) (22 * d), (int) (14 * d), (int) (22 * d), (int) (14 * d));
-        GradientDrawable glass = new GradientDrawable();
-        glass.setCornerRadius(26 * d);
-        glass.setColor(0xD9141830);
-        glass.setStroke((int) d, 0x99FFFFFF);
-        bubble.setBackground(glass);
-        bubble.setVisibility(View.GONE);
-        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        top.topMargin = (int) (20 * d);
-        root.addView(bubble, top);
+        stage = new NovaStage(activity);
+        root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        voice = new NovaVoice(activity, stage, this::heard);
 
         address = new TextView(activity);
         address.setTextColor(0xCCFFFFFF);
@@ -83,8 +67,33 @@ final class NovaAi {
         }
     }
 
-    private View bubbleView() {
-        return bubble;
+    /** Cozy pressed the Nova button. */
+    void talk() {
+        handler.removeCallbacks(hideStage);
+        voice.listen();
+    }
+
+    /** Words from the TV's microphone. */
+    void heard(String question) {
+        stage.show(question, "Thinking...");
+        stage.level(0.45f);
+        new Thread(() -> ask(question)).start();
+    }
+
+    /** Keeps the live screen on top of anything added after it. */
+    void raise() {
+        stage.bringToFront();
+    }
+
+    boolean isOpen() {
+        return stage.getVisibility() == View.VISIBLE;
+    }
+
+    void dismiss() {
+        handler.removeCallbacks(hideStage);
+        voice.stopListening();
+        voice.quiet();
+        stage.hide();
     }
 
     void start() {
@@ -96,6 +105,8 @@ final class NovaAi {
 
     void stop() {
         inFront = false;
+        voice.stopListening();
+        stage.hide(); // the voice keeps talking while an app Nova opened comes up
     }
 
     private static String localAddress() {
@@ -127,6 +138,11 @@ final class NovaAi {
     private synchronized String ask(String question) {
         if (BuildConfig.GEMINI_KEY.isEmpty()) return "My AI key is missing from this build.";
         if (!inFront) return "Open Nova Glass on the TV first, then ask me again.";
+        handler.post(() -> {
+            handler.removeCallbacks(hideStage);
+            stage.show(question, "Thinking...");
+            stage.level(0.45f);
+        });
         String answer;
         try {
             Map<String, String> apps = apps();
@@ -136,7 +152,7 @@ final class NovaAi {
             if (action.equals("open_app")) {
                 String id = plan.optString("app");
                 Intent open = activity.getPackageManager().getLeanbackLaunchIntentForPackage(id);
-                if (apps.containsKey(id) && open != null) handler.postDelayed(() -> activity.startActivity(open), 1500);
+                if (apps.containsKey(id) && open != null) handler.postDelayed(() -> activity.startActivity(open), 3000);
                 else answer = "I could not find that app on your TV.";
             } else if (action.equals("recommend")) {
                 answer = suggest(plan, answer);
@@ -150,10 +166,12 @@ final class NovaAi {
         }
         final String shown = answer;
         handler.post(() -> {
-            bubble.setText("Nova: " + shown);
-            bubble.setVisibility(View.VISIBLE);
-            handler.removeCallbacks(hideBubble);
-            handler.postDelayed(hideBubble, 10000);
+            if (!inFront) return;
+            stage.show(question, shown);
+            stage.level(0.7f);
+            voice.say(shown);
+            handler.removeCallbacks(hideStage);
+            handler.postDelayed(hideStage, 3000 + shown.length() * 80L);
         });
         return answer;
     }

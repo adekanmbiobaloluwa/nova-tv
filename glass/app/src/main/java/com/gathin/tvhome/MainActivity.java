@@ -141,6 +141,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean gridAtRest = true;
     private MovieShelf movies;
     private NovaAi nova;
+    private TopBar topBar;
     private int lastDockTile;
     private View ambient;
     private TextView heroName;
@@ -715,6 +716,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             showSettingsMenu();
             return true;
         });
+        // Nova's top right replaces the old clock and buttons; the hidden row keeps its space in the layout.
+        clockBlock.setAlpha(0f);
+        findViewById(R.id.topButtons).setVisibility(View.GONE);
+        topBar = new TopBar(this, root, new TopBar.Actions() {
+            @Override public void talk() {
+                if (nova != null) nova.talk();
+            }
+            @Override public void input(String id) {
+                openInput(id);
+            }
+            @Override public void wifi() {
+                openFirst(new Intent(Settings.ACTION_WIFI_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
+            }
+            @Override public void bluetooth() {
+                openFirst(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(ACTION_PAIR_ACCESSORY),
+                        new Intent(Settings.ACTION_SETTINGS));
+            }
+            @Override public void settings() {
+                openFirst(new Intent(Settings.ACTION_SETTINGS));
+            }
+            @Override public void screensaver() {
+                startActivity(new Intent(MainActivity.this, ClockActivity.class));
+            }
+            @Override public void homeOptions() {
+                startActivityForResult(new Intent(MainActivity.this, LauncherSettingsActivity.class),
+                        LAUNCHER_SETTINGS_REQUEST);
+            }
+        });
 
         // Keep focus on the top bar at its ends and at the top: Android's focus finder would otherwise
         // jump to a tile far below when there is nothing in that direction.
@@ -748,6 +777,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         .setDuration(160).start());
             }
         }
+        if (nova != null) nova.raise();
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
 
         // Hide the glass when focus leaves the tiles.
@@ -877,6 +907,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK) recreate();
+        if (requestCode == NovaVoice.DIALOG_REQUEST && resultCode == RESULT_OK && data != null && nova != null) {
+            String words = NovaVoice.first(data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS));
+            // After onResume, so Nova knows she is on screen again.
+            if (!words.isEmpty()) root.postDelayed(() -> nova.heard(words), 400);
+        }
     }
 
     /** Rebuilds the tiles (and the module cards), then puts focus back where it was. */
@@ -1114,11 +1149,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) lastDpad = k;
         }
         if (handleSettingsKey(event)) return true;
+        if (novaKeys(event)) return true;
         if (!reordering && movies != null) {
             int tile = focusedTilePosition();
             boolean dock = tile >= 0 && tile < COLUMNS && gridAtRest;
             if (dock) lastDockTile = tile;
             if (movies.handleKey(event, dock, () -> focusTile(lastDockTile))) return true;
+            if (dock && topBar != null && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) topBar.home().requestFocus();
+                return true;
+            }
         }
         if (!reordering) return super.dispatchKeyEvent(event);
         if (dockEditing) return dispatchDockEdit(event);
@@ -2160,6 +2200,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The first top-bar button after Inputs that is shown: Bluetooth, the network pill, Reorder, then Settings (always there). */
     private View firstTopButton() {
+        if (topBar != null) return topBar.home();
         if (btnBluetooth.getVisibility() == View.VISIBLE) return btnBluetooth;
         if (btnWifi.getVisibility() == View.VISIBLE) return btnWifi;
         if (btnReorder.getVisibility() == View.VISIBLE) return btnReorder;
@@ -2700,6 +2741,64 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } catch (Exception e) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** Opens the first of these screens the TV has. */
+    private void openFirst(Intent... choices) {
+        for (Intent i : choices) {
+            try {
+                startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                // Try the next one.
+            }
+        }
+        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Keys for the live Nova screen and the top right corner. */
+    private boolean novaKeys(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+        if (nova != null && nova.isOpen()) {
+            if (code == KeyEvent.KEYCODE_BACK) {
+                if (!down) nova.dismiss();
+                return true;
+            }
+            if (ok) {
+                if (!down) nova.talk();
+                return true;
+            }
+            return code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
+        }
+        if (topBar == null) return false;
+        if (movies != null && movies.hasFocus() && code == KeyEvent.KEYCODE_DPAD_UP) {
+            if (down) topBar.home().requestFocus();
+            return true;
+        }
+        if (!topBar.hasFocus()) return false;
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (!down) focusTile(lastDockTile);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (down) focusTile(lastDockTile);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (down) topBar.step(code == KeyEvent.KEYCODE_DPAD_RIGHT);
+            return true;
+        }
+        return code == KeyEvent.KEYCODE_DPAD_UP;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, @NonNull String[] names, @NonNull int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        if (request != NovaVoice.MIC_REQUEST || nova == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) root.postDelayed(nova::talk, 400);
+        else Toast.makeText(this, "Nova needs the microphone to hear you", Toast.LENGTH_LONG).show();
     }
 
     private void open(Intent i) {
