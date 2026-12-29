@@ -147,7 +147,7 @@ final class RemoteServer {
             + "fetch('/ask',{method:'POST',body:new URLSearchParams({code:c.value.trim(),q:t})})"
             + ".then(function(r){return r.text()}).then(function(a){w.textContent=a})"
             + ".catch(function(){w.textContent='I cannot reach the TV. Is Nova Glass open, on the same Wi-Fi?'})}"
-            + "function sp(o){o.code=c.value.trim();try{localStorage.novaCode=c.value}catch(x){}"
+            + ";function sp(o){o.code=c.value.trim();try{localStorage.novaCode=c.value}catch(x){}"
             + "return fetch('/spotify',{method:'POST',body:new URLSearchParams(o)}).then(function(r){return r.text()})}"
             + "var sm=document.getElementById('sm'),go=document.getElementById('go');"
             + "document.getElementById('s1').onclick=function(){sp({client:document.getElementById('cid').value.trim()})"
