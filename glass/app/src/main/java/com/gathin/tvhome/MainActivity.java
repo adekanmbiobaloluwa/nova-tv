@@ -139,6 +139,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** rows_below_dock 0 with a dock row: the grid stays hidden under the dock until it scrolls (tvOS's dock alone). */
     private boolean dockAlone;
     private boolean gridAtRest = true;
+    private MovieShelf movies;
+    private int lastDockTile;
     private View ambient;
     private TextView heroName;
     /** The top shelf: heroName, plus the cinematic shelf's "Last opened" line and dock position dots. */
@@ -550,13 +552,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     public void onScrolled(@NonNull RecyclerView list, int dx, int dy) {
                         float down = list.computeVerticalScrollOffset() / (screen.heightPixels * 0.25f);
                         drawerGlass.setAlpha(Math.max(0f, Math.min(1f, down)));
+                        if (movies != null) movies.setCovered(Math.max(0f, Math.min(1f, down)));
                     }
                 });
-                wallpaperPlayer.setFrostListener(blurred -> {
+                java.util.function.Consumer<android.graphics.Bitmap> applyFrost = blurred -> {
                     drawerGlass.setImageBitmap(blurred);
                     dock.setLiquid(blurred, screen.widthPixels, screen.heightPixels);
-                    for (GlassPillDrawable pill : pills) pill.setFrost(blurred, screen.widthPixels, screen.heightPixels);
+                    for (GlassPillDrawable pill : pills) {
+                        pill.setFrost(blurred, screen.widthPixels, screen.heightPixels);
+                    }
                     grid.invalidate();
+                };
+                movies = new MovieShelf(this, root, wallpaperPlayer.layers(), applyFrost);
+                // Wallpapers only colour the glass until the first movie picture arrives.
+                wallpaperPlayer.setFrostListener(blurred -> {
+                    if (!movies.hasArt()) applyFrost.accept(blurred);
                 });
             } else if (cfg.dockFrost) {
                 DisplayMetrics screen = getResources().getDisplayMetrics();
@@ -815,6 +825,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (movies != null) {
+            movies.start();
+            // The movie title takes the place of the large app name.
+            heroName.setVisibility(View.GONE);
+        }
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
@@ -966,6 +981,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if (movies != null) movies.stop();
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();
@@ -1094,6 +1110,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) lastDpad = k;
         }
         if (handleSettingsKey(event)) return true;
+        if (!reordering && movies != null) {
+            int tile = focusedTilePosition();
+            boolean dock = tile >= 0 && tile < COLUMNS && gridAtRest;
+            if (dock) lastDockTile = tile;
+            if (movies.handleKey(event, dock, () -> focusTile(lastDockTile))) return true;
+        }
         if (!reordering) return super.dispatchKeyEvent(event);
         if (dockEditing) return dispatchDockEdit(event);
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;

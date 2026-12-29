@@ -17,6 +17,7 @@ jobs:
       - name: Build
         env:
           NOVA_KEY: ${{ secrets.NOVA_KEY }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
         run: gradle -p glass :app:assembleRelease
       - name: Publish download
         env:
