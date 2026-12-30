@@ -21,7 +21,7 @@ import org.json.*;
 /** Nova: answers questions from the phone page, opens apps and suggests something to watch. */
 final class NovaAi {
     private static final int PORT = 8765;
-    private static final String[] MODELS = {"gemini-3.8-flash", "gemini-3.5-flash-lite"};
+    private static final String[] MODELS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"};
 
     private final Activity activity;
     private final MovieShelf movies;
