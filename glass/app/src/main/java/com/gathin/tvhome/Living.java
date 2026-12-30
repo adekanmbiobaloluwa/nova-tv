@@ -161,7 +161,8 @@ final class Living {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String hello = mood == Mood.MORNING ? "Good morning" : hour < 17 && hour >= 11 ? "Good afternoon"
                 : "Good evening";
-        String words = hello + ", " + Names.user(activity) + ". " + forecast(activity);
+        String words = hello + ", " + Names.user(activity) + ". "
+                + (BuildConfig.PLAY ? "I'm " + Names.ai(activity) + ". " : "") + forecast(activity);
         String pick = movies.currentTitle();
         if (!pick.isEmpty()) words += " Tonight's idea: " + pick + " on Netflix.";
         if (mood != Mood.NIGHT && mood != Mood.EVENING) words = words.replace("Tonight's idea", "Today's idea");

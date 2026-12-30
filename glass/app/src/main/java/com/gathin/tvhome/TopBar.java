@@ -56,7 +56,7 @@ final class TopBar {
         pill = new LinearLayout(activity);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(12), dp(3), dp(3), dp(3));
-        pill.setContentDescription("Control Center. Hold OK to talk to " + Names.ai(activity) + ".");
+        pill.setContentDescription(BuildConfig.PLAY ? "Control Center" : "Control Center. Hold OK to talk to " + Names.ai(activity) + ".");
         GradientDrawable look = round(18, GradientDrawable.Orientation.LEFT_RIGHT, 0xB3E6ECF4, 0xB3E6ECF4);
         focusable(pill, look);
         weather = new TextView(activity);
@@ -75,7 +75,7 @@ final class TopBar {
             pill.addView(face(28), sized(28, 28, 8));
         });
         pill.setOnClickListener(v -> controlCenter());
-        pill.setOnLongClickListener(v -> {
+        if (!BuildConfig.PLAY) pill.setOnLongClickListener(v -> {
             actions.talk();
             return true;
         });
@@ -162,7 +162,8 @@ final class TopBar {
         column.addView(grid, under);
 
         TextView phone = new TextView(activity);
-        phone.setText(actions.phoneInfo() + "\nWeather: Open-Meteo.com");
+        phone.setText((BuildConfig.PLAY ? "" : actions.phoneInfo() + "\n") + "Weather: Open-Meteo.com   Movies: TMDB\n"
+                + "This product uses the TMDB API but is not\nendorsed or certified by TMDB.");
         phone.setTextColor(Color.WHITE);
         phone.setTextSize(12);
         phone.setPadding(dp(16), dp(10), dp(16), dp(10));
@@ -194,15 +195,18 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_moon, "Screensaver", 0, 0, 2, 2, v -> actions.screensaver());
         tile(grid, dialog, R.drawable.ic_wifi, "Wi-Fi", 0, 2, 1, 2, v -> actions.wifi());
         tile(grid, dialog, R.drawable.ic_bluetooth, "Bluetooth", 1, 2, 1, 2, v -> actions.bluetooth());
-        tile(grid, dialog, R.drawable.ic_spark, "Talk to " + Names.ai(activity), 2, 0, 1, 2, v -> actions.talk());
-        View inputs = tile(grid, dialog, R.drawable.ic_input, "Inputs", 2, 2, 1, 2, null);
+        if (!BuildConfig.PLAY) {
+            tile(grid, dialog, R.drawable.ic_spark, "Talk to " + Names.ai(activity), 2, 0, 1, 2, v -> actions.talk());
+        }
+        View inputs = tile(grid, dialog, R.drawable.ic_input, "Inputs", 2, BuildConfig.PLAY ? 0 : 2, 1,
+                BuildConfig.PLAY ? 4 : 2, null);
         inputs.setOnClickListener(v -> showInputs(grid, dialog));
         tile(grid, dialog, R.drawable.ic_settings, "Settings", 3, 0, 1, 1, v -> actions.settings());
         tile(grid, dialog, R.drawable.ic_home_settings, "Home options", 3, 1, 1, 1, v -> actions.homeOptions());
         tile(grid, dialog, R.drawable.ic_next, "Next movie", 3, 2, 1, 1, v -> actions.nextPick());
         tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
-        tile(grid, dialog, R.drawable.ic_spark, "Briefing", 4, 0, 1, 2, v -> actions.briefing());
-        tile(grid, dialog, R.drawable.ic_refresh, "Update", 4, 2, 1, 2, v -> actions.update());
+        tile(grid, dialog, R.drawable.ic_spark, "Briefing", 4, 0, 1, BuildConfig.PLAY ? 4 : 2, v -> actions.briefing());
+        if (!BuildConfig.PLAY) tile(grid, dialog, R.drawable.ic_refresh, "Update", 4, 2, 1, 2, v -> actions.update());
         tile(grid, dialog, R.drawable.ic_home_settings, "Setup: names and tastes", 5, 0, 1, 4, v -> actions.names());
     }
 

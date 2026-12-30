@@ -12,9 +12,11 @@ import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-/** The two names asked on first run: who is watching, and what they call their AI. Kept on the TV only. */
+/** First-run setup: who is watching, what they call their AI, and their city. Kept on the TV. */
 final class Names {
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("names", Context.MODE_PRIVATE);
@@ -53,8 +55,14 @@ final class Names {
         EditText user = field(a, d, user(a), EditorInfo.IME_ACTION_NEXT);
         page.addView(user, new LinearLayout.LayoutParams((int) (360 * d), -2));
         page.addView(label(a, "What would you like to call your AI?", 15));
-        EditText ai = field(a, d, ai(a), EditorInfo.IME_ACTION_DONE);
+        EditText ai = field(a, d, ai(a), EditorInfo.IME_ACTION_NEXT);
         page.addView(ai, new LinearLayout.LayoutParams((int) (360 * d), -2));
+
+        page.addView(label(a, "Which city are you in? (for the weather)", 15));
+        String had = Living.prefs(a).getString("city", "");
+        EditText city = field(a, d, had.isEmpty() ? "Lagos" : had, EditorInfo.IME_ACTION_DONE);
+        city.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});
+        page.addView(city, new LinearLayout.LayoutParams((int) (360 * d), -2));
 
         TextView go = label(a, "Continue", 17);
         go.setPadding((int) (48 * d), (int) (10 * d), (int) (48 * d), (int) (10 * d));
@@ -76,11 +84,27 @@ final class Names {
         dialog.setOnDismissListener(closed -> {
             prefs(a).edit().putString("user", clean(user.getText().toString(), "Friend"))
                     .putString("ai", clean(ai.getText().toString(), "Nova")).apply();
+            saveCity(a, city.getText().toString().trim());
             after.run();
         });
-        dialog.setContentView(page);
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        dialog.setContentView(scroll);
         dialog.show();
         user.requestFocus();
+    }
+
+    /** Looks the city up in the background; the weather follows within a minute. */
+    private static void saveCity(Activity a, String city) {
+        if (city.isEmpty() || city.equalsIgnoreCase(Living.prefs(a).getString("city", ""))) return;
+        new Thread(() -> {
+            String problem = Living.setCity(a, city);
+            if (problem == null) problem = Living.update(a);
+            if (problem == null) return;
+            String words = problem;
+            a.runOnUiThread(() -> Toast.makeText(a, words, Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private static TextView label(Context c, String words, int sp) {

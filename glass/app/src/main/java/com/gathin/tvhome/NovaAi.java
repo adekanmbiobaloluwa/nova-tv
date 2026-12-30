@@ -51,6 +51,7 @@ final class NovaAi {
             prefs.edit().putString("code", saved).apply();
         }
         code = saved;
+        if (BuildConfig.PLAY) return; // no phone page in the Play Store edition
         try {
             Spotify account = new Spotify(activity);
             RemoteServer.aiName = Names.ai(activity);
@@ -92,6 +93,10 @@ final class NovaAi {
 
     /** Cozy pressed the Nova button. */
     void talk() {
+        if (BuildConfig.PLAY) {
+            dismiss();
+            return;
+        }
         handler.removeCallbacks(hideStage);
         voice.listen();
     }

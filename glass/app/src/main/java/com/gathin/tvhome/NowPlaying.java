@@ -165,7 +165,7 @@ final class NowPlaying {
 
     /** Asks Spotify first; other music apps are noticed by their sound. */
     private void update() {
-        if (!spotify.connected()) {
+        if (BuildConfig.PLAY || !spotify.connected()) {
             apply(null, null);
             return;
         }
