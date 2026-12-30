@@ -27,7 +27,7 @@ final class BuildMap {
         LinearLayout page = column();
         page.setGravity(Gravity.CENTER);
         page.setBackground(box(0, 0xFA171A33, 0xFA2A1838));
-        page.addView(text("Nova TV, built by Cozy", 24, Color.WHITE));
+        page.addView(text(Names.ai(activity) + " TV, made for " + Names.user(activity), 24, Color.WHITE));
         row(page, 0x33FFFFFF, "iPhone", "Phone page", "Remote", "Buttons and mic", "GitHub", "Updates");
         page.addView(text("▼", 14, 0x99FFFFFF));
 
@@ -35,14 +35,14 @@ final class BuildMap {
         tv.setPadding(dp(10), dp(6), dp(10), dp(8));
         tv.setBackground(box(22, 0x555B48C8, 0x553A2F90));
         tv.addView(text("Nova Glass on your TCL", 15, Color.WHITE));
-        row(tv, 0x6625B898, "Home screen", "Movie picks and apps", "Nova AI", "Listens, replies, acts",
+        row(tv, 0x6625B898, "Home screen", "Movie picks and apps", Names.ai(activity) + " AI", "Listens, replies, acts",
                 "Now Playing", "Cover, song, buttons");
         row(tv, 0x6625B898, "Control Center", "Settings and updates", "Living room", "Weather, moods, briefing",
                 "Personal touch", "Hello, Memoji");
         page.addView(tv, new LinearLayout.LayoutParams(dp(620), -2));
 
         page.addView(text("▼", 14, 0x99FFFFFF));
-        row(page, 0x33FFFFFF, "Gemini", "Nova's thinking", "TMDB", "Movies and art", "Spotify", "Your music",
+        row(page, 0x33FFFFFF, "Gemini", Names.ai(activity) + "'s thinking", "TMDB", "Movies and art", "Spotify", "Your music",
                 "Open-Meteo", "Weather");
 
         page.setFocusable(true);

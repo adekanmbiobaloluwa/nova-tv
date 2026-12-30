@@ -150,7 +150,7 @@ final class Living {
 
     /** Once a day by itself, or whenever asked. */
     void brief(boolean asked) {
-        if (!running) return;
+        if (!running || !Names.done(activity)) return;
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
         AudioManager audio = (AudioManager) activity.getSystemService(Activity.AUDIO_SERVICE);
         if (!asked && (today.equals(prefs(activity).getString("briefed", "")) || audio.isMusicActive()
@@ -161,7 +161,7 @@ final class Living {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String hello = mood == Mood.MORNING ? "Good morning" : hour < 17 && hour >= 11 ? "Good afternoon"
                 : "Good evening";
-        String words = hello + ", Cozy. " + forecast(activity);
+        String words = hello + ", " + Names.user(activity) + ". " + forecast(activity);
         String pick = movies.currentTitle();
         if (!pick.isEmpty()) words += " Tonight's idea: " + pick + " on Netflix.";
         if (mood != Mood.NIGHT && mood != Mood.EVENING) words = words.replace("Tonight's idea", "Today's idea");

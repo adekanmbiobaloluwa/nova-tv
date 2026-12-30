@@ -53,6 +53,7 @@ final class NovaAi {
         code = saved;
         try {
             Spotify account = new Spotify(activity);
+            RemoteServer.aiName = Names.ai(activity);
             new RemoteServer(code, new RemoteServer.Asker() {
                 @Override
                 public String ask(String question) {
@@ -85,7 +86,7 @@ final class NovaAi {
                 }
             }).start(PORT);
         } catch (IOException e) {
-            Toast.makeText(activity, "Nova's phone page could not start", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, Names.ai(activity) + "'s phone page could not start", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -189,7 +190,7 @@ final class NovaAi {
             return "The TV could not check the key. Is it online?";
         }
         activity.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putString("gemini", key).apply();
-        return "Saved. Nova is ready.";
+        return "Saved. " + Names.ai(activity) + " is ready.";
     }
 
     /** What to type on the phone, shown in Control Center. */
@@ -292,7 +293,7 @@ final class NovaAi {
         for (int i = 0; ideas != null && i < ideas.length() && i < 6; i++) {
             JSONObject idea = ideas.getJSONObject(i);
             String type = idea.optString("type").equals("tv") ? "tv" : "movie";
-            Pick p = Tmdb.lookup(type, idea.optString("title"), "Nova suggests this for you");
+            Pick p = Tmdb.lookup(type, idea.optString("title"), Names.ai(activity) + " suggests this for you");
             if (p != null && movies != null) {
                 handler.post(() -> movies.feature(p));
                 return reply + " Try \"" + p.title + "\". It is on your TV screen now.";
@@ -312,8 +313,9 @@ final class NovaAi {
     }
 
     private JSONObject think(String question, Map<String, String> apps) throws IOException, JSONException {
-        String rules = "You are Nova, the friendly assistant built into Cozy's TV. Keep replies under 40 words. "
-                + "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. The time is "
+        String rules = "You are " + Names.ai(activity) + ", the friendly assistant built into " + Names.user(activity)
+                + "'s TV. Keep replies under 40 words. " + (Names.user(activity).equals("Cozy")
+                ? "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. " : "") + "The time is "
                 + new Date() + ". Weather now: " + Living.forecast(activity) + " Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
                 + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\" | \"show_build\", \"app\": package name from the list, "
                 + "\"query\": what to search Spotify for, \"kind\": \"track\" | \"artist\" | \"playlist\", "

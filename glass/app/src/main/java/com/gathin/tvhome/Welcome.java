@@ -118,7 +118,9 @@ final class Welcome extends View {
         }
         // The greeting appears from left to right, as if it were being written.
         hello.setTextSize(h * 0.2f);
-        String words = "Hello, Cozy";
+        String words = "Hello, " + Names.user(getContext());
+        // A long name shrinks to stay on screen.
+        hello.setTextSize(Math.min(h * 0.2f, h * 0.2f * w * 0.86f / hello.measureText(words)));
         float wide = hello.measureText(words);
         float edge = (w - wide) / 2f - h * 0.03f + (wide + h * 0.06f) * ease((ms - 250f) / 1800f);
         canvas.save();

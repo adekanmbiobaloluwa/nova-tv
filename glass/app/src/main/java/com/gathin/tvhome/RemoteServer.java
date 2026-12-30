@@ -25,6 +25,9 @@ final class RemoteServer {
     private static final int MAX_WRONG = 10;
     private static final long LOCK_MS = 5 * 60 * 1000L;
 
+    /** What the phone page calls the AI. */
+    static volatile String aiName = "Nova";
+
     private final String code;
     private final Asker asker;
     private final ExecutorService workers = Executors.newFixedThreadPool(4);
@@ -65,7 +68,9 @@ final class RemoteServer {
                 }
             }
             if (request.startsWith("GET / ")) {
-                send(s, "200 OK", "text/html", PAGE);
+                send(s, "200 OK", "text/html", PAGE.replace("<title>Nova</title>", "<title>" + aiName + "</title>")
+                        .replace("<h1>NOVA</h1>", "<h1>" + aiName.toUpperCase(Locale.ROOT) + "</h1>")
+                        .replace("Ask Nova,", "Ask " + aiName + ","));
             } else if ((request.startsWith("POST /ask ") || request.startsWith("POST /spotify ")
                     || request.startsWith("POST /avatar ") || request.startsWith("POST /key ") || request.startsWith("POST /city ")) && length > 0
                     && length <= (request.startsWith("POST /avatar ") ? MAX_PICTURE : MAX_BODY)) {

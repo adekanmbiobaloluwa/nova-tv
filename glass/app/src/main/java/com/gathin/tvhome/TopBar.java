@@ -38,6 +38,7 @@ final class TopBar {
         void freshPicks();
         void update();
         void briefing();
+        void names();
         String phoneInfo();
     }
 
@@ -55,7 +56,7 @@ final class TopBar {
         pill = new LinearLayout(activity);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(12), dp(3), dp(3), dp(3));
-        pill.setContentDescription("Control Center. Hold OK to talk to Nova.");
+        pill.setContentDescription("Control Center. Hold OK to talk to " + Names.ai(activity) + ".");
         GradientDrawable look = round(18, GradientDrawable.Orientation.LEFT_RIGHT, 0xB3E6ECF4, 0xB3E6ECF4);
         focusable(pill, look);
         weather = new TextView(activity);
@@ -118,7 +119,7 @@ final class TopBar {
             return image;
         }
         TextView face = new TextView(activity);
-        face.setText("C");
+        face.setText(Names.user(activity).substring(0, Names.user(activity).offsetByCodePoints(0, 1)));
         face.setGravity(Gravity.CENTER);
         face.setTextColor(Color.WHITE);
         face.setTextSize(13);
@@ -193,7 +194,7 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_moon, "Screensaver", 0, 0, 2, 2, v -> actions.screensaver());
         tile(grid, dialog, R.drawable.ic_wifi, "Wi-Fi", 0, 2, 1, 2, v -> actions.wifi());
         tile(grid, dialog, R.drawable.ic_bluetooth, "Bluetooth", 1, 2, 1, 2, v -> actions.bluetooth());
-        tile(grid, dialog, R.drawable.ic_spark, "Talk to Nova", 2, 0, 1, 2, v -> actions.talk());
+        tile(grid, dialog, R.drawable.ic_spark, "Talk to " + Names.ai(activity), 2, 0, 1, 2, v -> actions.talk());
         View inputs = tile(grid, dialog, R.drawable.ic_input, "Inputs", 2, 2, 1, 2, null);
         inputs.setOnClickListener(v -> showInputs(grid, dialog));
         tile(grid, dialog, R.drawable.ic_settings, "Settings", 3, 0, 1, 1, v -> actions.settings());
@@ -202,6 +203,7 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
         tile(grid, dialog, R.drawable.ic_spark, "Briefing", 4, 0, 1, 2, v -> actions.briefing());
         tile(grid, dialog, R.drawable.ic_refresh, "Update", 4, 2, 1, 2, v -> actions.update());
+        tile(grid, dialog, R.drawable.ic_home_settings, "Change names", 5, 0, 1, 4, v -> actions.names());
     }
 
     private void showInputs(GridLayout grid, Dialog dialog) {

@@ -144,6 +144,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TopBar topBar;
     private NowPlaying music;
     private Welcome welcome;
+    private boolean askingNames;
     private Updater updater;
     private Living living;
     private int lastDockTile;
@@ -735,6 +736,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (movies != null) movies.fresh();
                 Toast.makeText(MainActivity.this, "Looking for new picks", Toast.LENGTH_SHORT).show();
             }
+            @Override public void names() {
+                // Once Control Center has closed.
+                root.postDelayed(MainActivity.this::askNames, 300);
+            }
             @Override public void briefing() {
                 // Once Control Center has closed.
                 root.postDelayed(() -> {
@@ -892,9 +897,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             movies.start();
             if (living != null) living.start();
             music.start();
-            if (Welcome.due()) {
-                welcome = new Welcome(this);
-                welcome.play(root);
+            if (!Names.done(this)) {
+                if (!askingNames) askNames();
+            } else if (Welcome.due()) {
+                greet();
             }
             nova.start();
             // The movie title takes the place of the large app name.
@@ -2844,7 +2850,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onRequestPermissionsResult(request, names, results);
         if (request != NovaVoice.MIC_REQUEST || nova == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) root.postDelayed(nova::talk, 400);
-        else Toast.makeText(this, "Nova needs the microphone to hear you", Toast.LENGTH_LONG).show();
+        else Toast.makeText(this, Names.ai(this) + " needs the microphone to hear you", Toast.LENGTH_LONG).show();
+    }
+
+    private void greet() {
+        welcome = new Welcome(this);
+        welcome.play(root);
+    }
+
+    /** The setup screen, then the welcome with the new name. */
+    private void askNames() {
+        askingNames = true;
+        Names.ask(this, () -> {
+            askingNames = false;
+            RemoteServer.aiName = Names.ai(this);
+            if (Avatar.changed != null) Avatar.changed.run();
+            Welcome.due();
+            greet();
+        });
     }
 
     private void open(Intent i) {
