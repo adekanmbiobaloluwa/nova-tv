@@ -103,16 +103,53 @@ class Tmdb {
     p.title = name(o);
     p.overview = o.optString("overview");
     p.backdrop = backdrop;
+    p.poster = o.isNull("poster_path") ? "" : o.optString("poster_path");
     p.why = why;
     return p;
   }
 
-  /** liked: keys like "tv:123" that also act as favourites. skip: keys never to show. */
-  static List<Pick> recommend(Map<String, String> liked, Set<String> skip) throws IOException, JSONException {
+  /** Popular on Netflix here, for the setup wall. */
+  static List<Pick> popular(String type) throws IOException, JSONException {
+    JSONArray list = get("discover/" + type + "?watch_region=" + REGION
+        + "&with_watch_providers=8%7C1796&sort_by=popularity.desc").getJSONArray("results");
+    List<Pick> out = new ArrayList<>();
+    for (int i = 0; i < list.length(); i++) {
+      Pick p = pick(type, list.getJSONObject(i), "");
+      if (p != null) out.add(p);
+    }
+    return out;
+  }
+
+  /** The best-known film or series with this name, or null. */
+  static Pick search(String words) throws IOException, JSONException {
+    Pick best = null;
+    int votes = -1;
+    for (String type : new String[] {"tv", "movie"}) {
+      JSONObject o = find(type, words);
+      if (o == null || o.optInt("vote_count") <= votes) continue;
+      Pick p = pick(type, o, "");
+      if (p != null) {
+        best = p;
+        votes = o.optInt("vote_count");
+      }
+    }
+    return best;
+  }
+
+  /** chosen: type, id, name from setup. liked: keys like "tv:123". skip: keys never to show. */
+  static List<Pick> recommend(List<String[]> chosen, boolean useBuiltIn, Map<String, String> liked, Set<String> skip) throws IOException, JSONException {
     List<String[]> seeds = new ArrayList<>(); // type, id, name
     Set<String> watching = new HashSet<>();
     Map<String, Set<Integer>> genres = new HashMap<>();
-    for (String[] f : FAVOURITES) {
+    for (String[] c : chosen) {
+      if (!watching.add(c[0] + ":" + c[1])) continue;
+      seeds.add(c);
+      JSONArray g = get(c[0] + "/" + c[1]).optJSONArray("genres");
+      for (int i = 0; g != null && i < g.length(); i++) {
+        genres.computeIfAbsent(c[0], k -> new LinkedHashSet<>()).add(g.getJSONObject(i).getInt("id"));
+      }
+    }
+    for (String[] f : chosen.isEmpty() && useBuiltIn ? FAVOURITES : new String[0][]) {
       JSONObject o = find(f[0], f[1]);
       if (o == null || !watching.add(f[0] + ":" + o.getInt("id"))) continue;
       seeds.add(new String[] {f[0], String.valueOf(o.getInt("id")), f[2]});
@@ -155,6 +192,13 @@ class Tmdb {
         if (p == null || watching.contains(p.key()) || skip.contains(p.key()) || picks.containsKey(p.key())) continue;
         picks.put(p.key(), p);
         kept++;
+      }
+    }
+    // Someone who chose nothing still gets something to look at.
+    if (picks.isEmpty()) {
+      for (Pick p : popular("movie")) {
+        p.why = "Popular on Netflix";
+        if (!skip.contains(p.key())) picks.put(p.key(), p);
       }
     }
     return new ArrayList<>(picks.values());

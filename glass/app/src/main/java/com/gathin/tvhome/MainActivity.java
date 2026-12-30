@@ -899,6 +899,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             music.start();
             if (!Names.done(this)) {
                 if (!askingNames) askNames();
+            } else if (!Taste.done(this)) {
+                if (!askingNames) askTaste();
             } else if (Welcome.due()) {
                 greet();
             }
@@ -2862,9 +2864,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void askNames() {
         askingNames = true;
         Names.ask(this, () -> {
-            askingNames = false;
             RemoteServer.aiName = Names.ai(this);
             if (Avatar.changed != null) Avatar.changed.run();
+            askTaste();
+        });
+    }
+
+    private void askTaste() {
+        askingNames = true;
+        Taste.ask(this, () -> {
+            askingNames = false;
+            if (movies != null) movies.fresh();
             Welcome.due();
             greet();
         });

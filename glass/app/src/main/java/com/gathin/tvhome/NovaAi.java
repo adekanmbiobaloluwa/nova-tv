@@ -170,6 +170,12 @@ final class NovaAi {
         handler.postDelayed(hideStage, 3000 + words.length() * 80L);
     }
 
+    private String likes() {
+        StringBuilder names = new StringBuilder();
+        for (String[] t : Taste.load(activity)) names.append(names.length() == 0 ? "" : ", ").append(t[2]);
+        return names.length() == 0 ? "" : "They like " + names + ". ";
+    }
+
     private String aiKey() {
         return activity.getSharedPreferences("nova", Context.MODE_PRIVATE).getString("gemini", "");
     }
@@ -314,8 +320,7 @@ final class NovaAi {
 
     private JSONObject think(String question, Map<String, String> apps) throws IOException, JSONException {
         String rules = "You are " + Names.ai(activity) + ", the friendly assistant built into " + Names.user(activity)
-                + "'s TV. Keep replies under 40 words. " + (Names.user(activity).equals("Cozy")
-                ? "Cozy watches Heroes, The Flash and Mission: Cross, mostly on Netflix. " : "") + "The time is "
+                + "'s TV. Keep replies under 40 words. " + likes() + "The time is "
                 + new Date() + ". Weather now: " + Living.forecast(activity) + " Answer with one JSON object: {\"reply\": string, \"action\": \"none\" | "
                 + "\"open_app\" | \"recommend\" | \"play_music\" | \"music_control\" | \"show_build\", \"app\": package name from the list, "
                 + "\"query\": what to search Spotify for, \"kind\": \"track\" | \"artist\" | \"playlist\", "

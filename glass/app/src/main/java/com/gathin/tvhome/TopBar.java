@@ -203,7 +203,7 @@ final class TopBar {
         tile(grid, dialog, R.drawable.ic_refresh, "New picks", 3, 3, 1, 1, v -> actions.freshPicks());
         tile(grid, dialog, R.drawable.ic_spark, "Briefing", 4, 0, 1, 2, v -> actions.briefing());
         tile(grid, dialog, R.drawable.ic_refresh, "Update", 4, 2, 1, 2, v -> actions.update());
-        tile(grid, dialog, R.drawable.ic_home_settings, "Change names", 5, 0, 1, 4, v -> actions.names());
+        tile(grid, dialog, R.drawable.ic_home_settings, "Setup: names and tastes", 5, 0, 1, 4, v -> actions.names());
     }
 
     private void showInputs(GridLayout grid, Dialog dialog) {

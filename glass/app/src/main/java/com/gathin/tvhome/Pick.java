@@ -5,6 +5,9 @@ import org.json.JSONObject;
 
 /** One recommended movie or series. */
 class Pick {
+  /** Only filled for the setup wall; not saved. */
+  String poster = "";
+
   String type, title, overview, backdrop, why;
   int id;
 

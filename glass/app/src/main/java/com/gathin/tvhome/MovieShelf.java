@@ -44,6 +44,7 @@ final class MovieShelf {
     private int index, request;
     private boolean loading, running, covered;
     private long holdUntil;
+    private boolean again;
     private boolean away;
     private Living.Mood mood;
 
@@ -129,6 +130,8 @@ final class MovieShelf {
 
     /** Asks for a new set of titles. */
     void fresh() {
+        // A search already running is using the old choices, so go once more after it.
+        again = loading;
         refresh();
     }
 
@@ -294,7 +297,7 @@ final class MovieShelf {
             List<Pick> found = null;
             String problem = "No matching Netflix titles found yet";
             try {
-                found = Tmdb.recommend(likes, skipped);
+                found = Tmdb.recommend(Taste.load(activity), Names.user(activity).equals("Cozy"), likes, skipped);
             } catch (Exception e) {
                 problem = "Could not get movies: " + e.getMessage();
             }
@@ -302,6 +305,10 @@ final class MovieShelf {
             final String message = problem;
             handler.post(() -> {
                 loading = false;
+                if (again) {
+                    again = false;
+                    handler.post(MovieShelf.this::refresh);
+                }
                 if (result != null && !result.isEmpty()) {
                     picks.clear();
                     picks.addAll(result);
